@@ -245,6 +245,9 @@ func (j *Job) validate() error {
 			}
 		}
 	}
+	if kind != "http" {
+		return nil // validating twice must work, so only http jobs get a default method
+	}
 	j.Method = strings.ToUpper(j.Method)
 	if j.Method == "" {
 		j.Method = "GET"

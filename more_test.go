@@ -336,3 +336,15 @@ func TestWebTokenOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateTwice(t *testing.T) {
+	for _, j := range []*Job{{Name: "a", Schedule: "@daily", Command: "x"}, {Name: "b", Schedule: "@daily", Target: "ssh://h", Command: "x"},
+		{Name: "c", Schedule: "@daily", Target: "https://example.com"}} {
+		if err := j.validate(); err != nil {
+			t.Fatal(err)
+		}
+		if err := j.validate(); err != nil {
+			t.Fatalf("second validate of %s: %v", j.Name, err)
+		}
+	}
+}
