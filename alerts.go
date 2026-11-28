@@ -46,6 +46,24 @@ func setPaused(name, reason string, on bool) error {
 	return os.Rename(tmp, pausedPath())
 }
 
+// resumeJob clears both kinds of pause: the state file and paused = true in the config (from imports).
+func resumeJob(path string, j *Job) error {
+	if err := setPaused(j.Name, "", false); err != nil {
+		return err
+	}
+	if !j.Paused {
+		return nil
+	}
+	return updateConfig(path, func(_ *globals, jobs []*Job) ([]*Job, error) {
+		for _, x := range jobs {
+			if x.Name == j.Name {
+				x.Paused = false
+			}
+		}
+		return jobs, nil
+	})
+}
+
 // failStreak returns the job's latest recorded run and how many of its latest runs failed in a row.
 func failStreak(runs []Run, job string) (last *Run, fails int) {
 	for i := len(runs) - 1; i >= 0; i-- {

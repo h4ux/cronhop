@@ -367,7 +367,7 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 		case "pause":
 			err = setPaused(j.Name, "manual", true)
 		case "resume":
-			err = setPaused(j.Name, "", false)
+			err = resumeJob(path, j)
 		default:
 			return nil, errors.New("unknown action")
 		}

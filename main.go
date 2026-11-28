@@ -164,13 +164,10 @@ func dispatch(cmd string, args []string) error {
 		if err != nil {
 			return err
 		}
-		if err := setPaused(j.Name, "manual", cmd == "pause"); err != nil {
-			return err
+		if cmd == "resume" {
+			return resumeJob(path, j)
 		}
-		if cmd == "resume" && j.Paused {
-			fmt.Println("note: paused = true is set in the config; remove it there too")
-		}
-		return nil
+		return setPaused(j.Name, "manual", true)
 	case "history":
 		job := ""
 		if len(args) > 0 {

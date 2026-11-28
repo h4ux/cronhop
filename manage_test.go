@@ -167,3 +167,16 @@ func TestManageAPI(t *testing.T) {
 		t.Fatal("broken config was changed")
 	}
 }
+
+func TestResumeClearsConfigPause(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	path := writeConfig(t, "[[job]]\nname=\"a\"\nschedule=\"@daily\"\ncommand=\"x\"\npaused=true\n")
+	j, _ := findJobByName(path, "a")
+	setPaused("a", "manual", true)
+	if err := resumeJob(path, j); err != nil {
+		t.Fatal(err)
+	}
+	if j, _ := findJobByName(path, "a"); j.Paused || readPaused()["a"] != "" {
+		t.Fatal("resume left the job paused")
+	}
+}

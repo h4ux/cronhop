@@ -182,6 +182,9 @@ func runCheck(ctx context.Context, j *Job) (*checkResult, error) {
 	}
 	needJSON := (w.Path != "" && w.Path != "@status") || len(w.Vars) > 0
 	if needJSON && !isJSON {
+		if res.Status >= 400 {
+			return res, fmt.Errorf("check: got HTTP %d (%s), not JSON", res.Status, http.StatusText(res.Status))
+		}
 		return res, errors.New("check: the output isn't JSON, so fields can't be read from it")
 	}
 
