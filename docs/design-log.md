@@ -46,6 +46,8 @@ Short records of decisions and why. Add new entries at the bottom.
 
 **D-022 The tray icon is drawn in code.** The grid logo is a few circles, so `icon.go` renders the PNG (template icon on macOS, the blue tile on Linux) instead of shipping image files.
 
+**D-023 Homebrew: a dedicated tap that updates itself.** `h4ux/homebrew-cronhop` gives a one-command install (`brew install h4ux/cronhop/cronhop`) without sharing a tap with unrelated projects. A scheduled workflow in the tap reads the latest cronhop release's `checksums.txt` and regenerates the formula, so the cronhop repo needs no cross-repo token. New releases reach brew within 6 hours, or right away by running the tap's `update` workflow. `brew services` runs the tray on macOS and the daemon on Linux.
+
 ## Not doing (yet)
 
 Web UI, settings window, editing remote crontabs, multi-user, secret storage, `@reboot`, status pages and badges, email alerts (use a webhook-to-email service).

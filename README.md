@@ -13,6 +13,15 @@ Fast, light cron for your machine **and** your servers. One small Go binary, for
 
 ## Install
 
+### Homebrew (macOS and Linux)
+
+```sh
+brew install h4ux/cronhop/cronhop
+brew services start cronhop     # keep it running: menu bar app on macOS, scheduler on Linux
+```
+
+### Install script
+
 One command installs the binary and starts cronhop as a service (systemd on Linux, a login item with the menu bar on macOS):
 
 ```sh
