@@ -29,6 +29,7 @@ brew services start cronhop     # keep it running: menu bar app on macOS, schedu
 `Cronhop.app` shows up in Applications, Spotlight and System Settings → Menu Bar, and has an "Open at login" switch in its menu. It includes the `cronhop` command.
 
 ```sh
+brew trust h4ux/cronhop          # newer Homebrew asks you to trust a tap before installing casks from it
 brew install --cask h4ux/cronhop/cronhop-app
 ```
 
