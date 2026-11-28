@@ -29,13 +29,14 @@ type When struct {
 	Value   string            `toml:"value,omitempty" json:"value"` // compared with the field
 	Vars    map[string]string `toml:"vars,omitempty" json:"vars"`   // variable name -> JSON field
 
-	re *regexp.Regexp
+	re  *regexp.Regexp
+	loc *time.Location // the job's timezone, for "today"
 }
 
 var whenOps = map[string]string{
 	"equals": "equals", "not_equals": "doesn't equal", "contains": "contains", "not_contains": "doesn't contain",
 	"matches": "matches", "gt": ">", "gte": "≥", "lt": "<", "lte": "≤", "exists": "exists", "not_exists": "doesn't exist",
-	"older_than": "is older than", "newer_than": "is newer than",
+	"older_than": "is older than", "newer_than": "is newer than", "is_today": "is today", "not_today": "isn't today",
 }
 
 var (
@@ -67,7 +68,7 @@ func (w *When) validate() error {
 		return fmt.Errorf("check: unknown condition %q", w.Op)
 	}
 	switch w.Op {
-	case "", "exists", "not_exists":
+	case "", "exists", "not_exists", "is_today", "not_today":
 	case "matches":
 		if w.re, err = regexp.Compile(w.Value); err != nil {
 			return fmt.Errorf("check: bad pattern: %w", err)
@@ -104,7 +105,7 @@ func (w *When) describe() string {
 		return "reads " + field
 	}
 	s := "if " + field + " " + whenOps[w.Op]
-	if w.Op != "exists" && w.Op != "not_exists" {
+	if w.Op != "exists" && w.Op != "not_exists" && w.Op != "is_today" && w.Op != "not_today" {
 		s += " " + w.Value
 	}
 	return s
@@ -213,6 +214,25 @@ func (w *When) compare(v string, found bool) (bool, string) {
 		return found, w.Path + map[bool]string{true: " exists", false: " not found"}[found]
 	case "not_exists":
 		return !found, w.Path + map[bool]string{true: " exists", false: " not found"}[found]
+	}
+	if w.Op == "is_today" || w.Op == "not_today" {
+		loc := w.loc
+		if loc == nil {
+			loc = time.Local
+		}
+		today := time.Now().In(loc).Format("2006-01-02")
+		day := ""
+		if found && v != "" {
+			if len(v) == 10 { // a plain date (2026-11-28) is already a local calendar day
+				day = v
+			} else if t, err := parseTime(v); err == nil {
+				day = t.In(loc).Format("2006-01-02")
+			} else {
+				return false, err.Error()
+			}
+		}
+		is := day == today
+		return is == (w.Op == "is_today"), fmt.Sprintf("%s, today is %s", orDefault(day, "no date"), today)
 	}
 	if w.Op == "older_than" || w.Op == "newer_than" {
 		if !found || v == "" { // never happened: older than any age

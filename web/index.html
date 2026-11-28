@@ -178,7 +178,7 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
           <label class="f" data-look="json">Field <input name="cpath" list="fields" placeholder="build.state" autocomplete="off"><small>Dots for nesting, numbers for list items: items.0.id</small></label>
         </div>
         <div class="row">
-          <label class="f">Run the job if it <select name="op"><option value="equals">equals</option><option value="not_equals">doesn't equal</option><option value="contains">contains</option><option value="not_contains">doesn't contain</option><option value="matches">matches a pattern (regex)</option><option value="gt">is greater than</option><option value="gte">is at least</option><option value="lt">is less than</option><option value="lte">is at most</option><option value="exists">exists</option><option value="not_exists">doesn't exist</option><option value="older_than">is older than (a date/time)</option><option value="newer_than">is newer than (a date/time)</option><option value="">always (just read the values)</option></select></label>
+          <label class="f">Run the job if it <select name="op"><option value="equals">equals</option><option value="not_equals">doesn't equal</option><option value="contains">contains</option><option value="not_contains">doesn't contain</option><option value="matches">matches a pattern (regex)</option><option value="gt">is greater than</option><option value="gte">is at least</option><option value="lt">is less than</option><option value="lte">is at most</option><option value="exists">exists</option><option value="not_exists">doesn't exist</option><option value="older_than">is older than (a date/time)</option><option value="newer_than">is newer than (a date/time)</option><option value="is_today">is today (a date/time)</option><option value="not_today">isn't today (a date/time)</option><option value="">always (just read the values)</option></select></label>
           <label class="f" data-val>Value <input name="cvalue" list="cvalues" placeholder="ready" autocomplete="off"></label>
         </div>
         <div class="f"><span class="lbl">Variables from the result</span><div class="hdrs" id="vars"></div><button type="button" class="add" id="addVar">+ Add variable</button>
@@ -337,7 +337,7 @@ function setMode(m) { setRadio('smode', m); isOn('data-s', m); if (m === 'rules'
 function setCKind(k) { setRadio('ckind', k); isOn('data-c', k); }
 function setLook(v) { F.look.value = v; isOn('data-look', v); }
 function syncOp() {
-  fj.querySelector('[data-val]').hidden = ['', 'exists', 'not_exists'].includes(F.op.value);
+  fj.querySelector('[data-val]').hidden = ['', 'exists', 'not_exists', 'is_today', 'not_today'].includes(F.op.value);
   F.cvalue.placeholder = ['older_than', 'newer_than'].includes(F.op.value) ? '24h, 90m or 2d' : 'ready';
 }
 function syncPreset() { const o = [...F.preset.options].find(o => o.value && o.value === F.schedule.value.trim()); F.preset.value = o ? o.value : ''; }
@@ -491,7 +491,7 @@ function checkBody(test) {
   w.path = look === 'json' ? F.cpath.value.trim() : look === 'status' ? '@status' : '';
   if (look === 'json' && !w.path && !test) throw 'Enter the JSON field to look at (Test the check to pick from a list).';
   w.op = F.op.value;
-  if (!['', 'exists', 'not_exists'].includes(w.op)) w.value = F.cvalue.value;
+  if (!['', 'exists', 'not_exists', 'is_today', 'not_today'].includes(w.op)) w.value = F.cvalue.value;
   w.vars = readRows('vars', 'variable');
   return w;
 }

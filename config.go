@@ -117,6 +117,7 @@ func (j *Job) validate() error {
 		if err := j.When.validate(); err != nil {
 			return err
 		}
+		j.When.loc = loc
 	}
 	if j.Notify != "" && !isHTTP(j.Notify) {
 		return errors.New("notify must be an http(s) URL")

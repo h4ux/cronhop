@@ -159,7 +159,8 @@ command  = "/opt/deploy.sh {{version}}"
 target = "https://ci.example.com/api/build/latest"   # or "local" / "ssh://host" plus command = "..."
 path   = "build.state"   # JSON field (items.0.id for lists); "" = whole output; "@status" = HTTP status or exit code
 op     = "equals"        # equals, not_equals, contains, not_contains, matches, gt, gte, lt, lte, exists, not_exists,
-                         # older_than, newer_than (dates: value = 30m, 24h, 2d), or "" = always
+                         # older_than, newer_than (dates: value = 30m, 24h, 2d), is_today, not_today
+                         # (in the job's timezone), or "" = always
 value  = "ready"
 
 [job.when.vars]

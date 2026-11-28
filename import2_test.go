@@ -19,7 +19,7 @@ func TestAgeConditions(t *testing.T) {
 		{"older_than", "24h", old, true, true},
 		{"older_than", "24h", fresh, true, false},
 		{"newer_than", "24h", fresh, true, true},
-		{"older_than", "2d", ms, true, true},  // unix milliseconds
+		{"older_than", "2d", ms, true, true},   // unix milliseconds
 		{"older_than", "24h", "", false, true}, // never synced: run
 		{"newer_than", "24h", "", false, false},
 		{"older_than", "24h", "not a date", true, false},
@@ -79,5 +79,33 @@ command = "x"
 	jobs, warns := parseImport([]byte("0 3 * * * /opt/b.sh\n"), "local", map[string]bool{})
 	if len(jobs) != 1 || len(warns) != 0 {
 		t.Fatalf("crontab import: %v %v", jobs, warns)
+	}
+}
+
+func TestTodayConditions(t *testing.T) {
+	nicosia, _ := time.LoadLocation("Asia/Nicosia")
+	today := time.Now().In(nicosia).Format("2006-01-02")
+	tomorrow := time.Now().In(nicosia).AddDate(0, 0, 1).Format("2006-01-02")
+	nowRFC := time.Now().UTC().Format(time.RFC3339Nano)
+	cases := []struct {
+		op, field string
+		found, want bool
+	}{
+		{"is_today", today, true, true},
+		{"is_today", tomorrow, true, false},
+		{"is_today", nowRFC, true, true}, // a timestamp, read in the job's timezone
+		{"is_today", "", false, false},   // no match listed
+		{"not_today", tomorrow, true, true},
+		{"not_today", "", false, true},
+	}
+	for _, c := range cases {
+		j := &Job{Name: "t", Schedule: "@hourly", Command: "true", Timezone: "Asia/Nicosia",
+			When: &When{Target: "https://x", Path: "matches.0.date", Op: c.op}}
+		if err := j.validate(); err != nil {
+			t.Fatal(err)
+		}
+		if got, why := j.When.compare(c.field, c.found); got != c.want {
+			t.Errorf("%s %q: got %v (%s)", c.op, c.field, got, why)
+		}
 	}
 }
