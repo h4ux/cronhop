@@ -178,7 +178,7 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
           <label class="f" data-look="json">Field <input name="cpath" list="fields" placeholder="build.state" autocomplete="off"><small>Dots for nesting, numbers for list items: items.0.id</small></label>
         </div>
         <div class="row">
-          <label class="f">Run the job if it <select name="op"><option value="equals">equals</option><option value="not_equals">doesn't equal</option><option value="contains">contains</option><option value="not_contains">doesn't contain</option><option value="matches">matches a pattern (regex)</option><option value="gt">is greater than</option><option value="gte">is at least</option><option value="lt">is less than</option><option value="lte">is at most</option><option value="exists">exists</option><option value="not_exists">doesn't exist</option><option value="">always (just read the values)</option></select></label>
+          <label class="f">Run the job if it <select name="op"><option value="equals">equals</option><option value="not_equals">doesn't equal</option><option value="contains">contains</option><option value="not_contains">doesn't contain</option><option value="matches">matches a pattern (regex)</option><option value="gt">is greater than</option><option value="gte">is at least</option><option value="lt">is less than</option><option value="lte">is at most</option><option value="exists">exists</option><option value="not_exists">doesn't exist</option><option value="older_than">is older than (a date/time)</option><option value="newer_than">is newer than (a date/time)</option><option value="">always (just read the values)</option></select></label>
           <label class="f" data-val>Value <input name="cvalue" list="cvalues" placeholder="ready" autocomplete="off"></label>
         </div>
         <div class="f"><span class="lbl">Variables from the result</span><div class="hdrs" id="vars"></div><button type="button" class="add" id="addVar">+ Add variable</button>
@@ -204,7 +204,7 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
 <datalist id="fields"></datalist>
 <datalist id="hosts"></datalist>
 <datalist id="ports"><option value="22"><option value="2222"></datalist>
-<datalist id="cvalues"><option value="ready"><option value="ok"><option value="true"><option value="false"><option value="200"><option value="success"><option value="failed"></datalist>
+<datalist id="cvalues"><option value="24h"><option value="1h"><option value="2d"><option value="ready"><option value="ok"><option value="true"><option value="false"><option value="200"><option value="success"><option value="failed"></datalist>
 <datalist id="hooks"><option value="https://hooks.slack.com/services/"><option value="https://discord.com/api/webhooks/"><option value="https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<ID>"></datalist>
 <datalist id="hdrNames"><option value="Content-Type"><option value="Authorization"><option value="Accept"><option value="User-Agent"><option value="X-API-Key"><option value="Cache-Control"><option value="Cookie"><option value="X-Request-ID"><option value="Idempotency-Key"></datalist>
 <datalist id="hdrVals"><option value="application/json"><option value="application/x-www-form-urlencoded"><option value="text/plain"><option value="Bearer "><option value="Basic "><option value="no-cache"><option value="*/*"></datalist>
@@ -336,7 +336,10 @@ function setKind(k) { setRadio('kind', k); isOn('data-k', k); fj.dataset.kind = 
 function setMode(m) { setRadio('smode', m); isOn('data-s', m); if (m === 'rules' && !$('rules').children.length) addRule({days: 'weekdays', every: '1h'}); }
 function setCKind(k) { setRadio('ckind', k); isOn('data-c', k); }
 function setLook(v) { F.look.value = v; isOn('data-look', v); }
-function syncOp() { fj.querySelector('[data-val]').hidden = ['', 'exists', 'not_exists'].includes(F.op.value); }
+function syncOp() {
+  fj.querySelector('[data-val]').hidden = ['', 'exists', 'not_exists'].includes(F.op.value);
+  F.cvalue.placeholder = ['older_than', 'newer_than'].includes(F.op.value) ? '24h, 90m or 2d' : 'ready';
+}
 function syncPreset() { const o = [...F.preset.options].find(o => o.value && o.value === F.schedule.value.trim()); F.preset.value = o ? o.value : ''; }
 function bindCustom(sel, input) {
   const f = () => { input.hidden = sel.value !== 'custom'; };

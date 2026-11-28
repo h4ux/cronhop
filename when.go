@@ -35,6 +35,7 @@ type When struct {
 var whenOps = map[string]string{
 	"equals": "equals", "not_equals": "doesn't equal", "contains": "contains", "not_contains": "doesn't contain",
 	"matches": "matches", "gt": ">", "gte": "≥", "lt": "<", "lte": "≤", "exists": "exists", "not_exists": "doesn't exist",
+	"older_than": "is older than", "newer_than": "is newer than",
 }
 
 var (
@@ -74,6 +75,10 @@ func (w *When) validate() error {
 	case "gt", "gte", "lt", "lte":
 		if _, err := strconv.ParseFloat(strings.TrimSpace(w.Value), 64); err != nil {
 			return fmt.Errorf("check: %q isn't a number", w.Value)
+		}
+	case "older_than", "newer_than":
+		if _, err := parseAge(w.Value); err != nil {
+			return fmt.Errorf("check: %w", err)
 		}
 	}
 	for name, path := range w.Vars {
@@ -209,6 +214,18 @@ func (w *When) compare(v string, found bool) (bool, string) {
 	case "not_exists":
 		return !found, w.Path + map[bool]string{true: " exists", false: " not found"}[found]
 	}
+	if w.Op == "older_than" || w.Op == "newer_than" {
+		if !found || v == "" { // never happened: older than any age
+			return w.Op == "older_than", w.Path + " is empty, so it counts as never"
+		}
+		t, err := parseTime(v)
+		if err != nil {
+			return false, err.Error()
+		}
+		age, _ := parseAge(w.Value)
+		ago := time.Since(t).Round(time.Minute)
+		return (ago > age) == (w.Op == "older_than"), fmt.Sprintf("%s was %s ago, %s %s", show(v), ago, whenOps[w.Op], w.Value)
+	}
 	if !found {
 		return false, w.Path + " not found"
 	}
@@ -233,6 +250,38 @@ func (w *When) compare(v string, found bool) (bool, string) {
 		ok = map[string]bool{"gt": a > b, "gte": a >= b, "lt": a < b, "lte": a <= b}[w.Op]
 	}
 	return ok, fmt.Sprintf("%s %s %s", show(v), whenOps[w.Op], show(w.Value))
+}
+
+// parseAge reads a duration like 24h, 90m or 2d.
+func parseAge(s string) (time.Duration, error) {
+	s = strings.TrimSpace(s)
+	if n, ok := strings.CutSuffix(s, "d"); ok {
+		if d, err := strconv.Atoi(n); err == nil && d > 0 {
+			return time.Duration(d) * 24 * time.Hour, nil
+		}
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("age %q: use a duration like 30m, 24h or 2d", s)
+	}
+	return d, nil
+}
+
+// parseTime reads a timestamp: RFC 3339 (2026-11-28T15:19:24Z), a date, or Unix seconds or milliseconds.
+func parseTime(s string) (time.Time, error) {
+	s = strings.TrimSpace(s)
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t, nil
+		}
+	}
+	if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+		if n > 1e12 { // milliseconds
+			return time.UnixMilli(n), nil
+		}
+		return time.Unix(n, 0), nil
+	}
+	return time.Time{}, fmt.Errorf("%q isn't a date or time", truncate(s, 40))
 }
 
 // jsonPath reads a.b.0.c from a decoded JSON document.

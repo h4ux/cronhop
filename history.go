@@ -54,12 +54,17 @@ func runFlow(ctx context.Context, j *Job, w io.Writer, r *Run) error {
 func runJob(ctx context.Context, j *Job, tee io.Writer) Run {
 	dir := filepath.Join(stateDir(), "logs", j.Name)
 	r := Run{Job: j.Name, Start: time.Now()}
-	r.Log = filepath.Join(dir, r.Start.Format("20060102-150405.000")+".log")
+	base := filepath.Join(dir, r.Start.Format("20060102-150405.000"))
+	r.Log = base + ".log"
 
 	err := os.MkdirAll(dir, 0o700)
 	var f *os.File
-	if err == nil {
-		f, err = os.OpenFile(r.Log, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	for i := 2; err == nil; i++ {
+		if f, err = os.OpenFile(r.Log, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); errors.Is(err, os.ErrExist) && i < 100 {
+			r.Log, err = fmt.Sprintf("%s-%d.log", base, i), nil // two runs in the same millisecond
+			continue
+		}
+		break
 	}
 	if err == nil {
 		var w io.Writer = f

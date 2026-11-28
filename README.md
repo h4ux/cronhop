@@ -89,7 +89,9 @@ cronhop import ssh://deploy@prod-1                    # that server's crontab; j
 curl -s https://example.com/jobs.cron | cronhop import --target ssh://deploy@prod-1 -
 ```
 
-Jobs that come from a URL or a pipe are added with `paused = true`, so you can review them before they run.
+Import also takes **cronhop job files** (`[[job]]` blocks, the same format as `jobs.toml`), with headers, rules and checks kept, so you can share or reuse full jobs: `cronhop import team-jobs.toml`, or paste the file into the dashboard's Import. A name that already exists gets `-2`.
+
+Jobs that come from a URL or a pipe are added paused, so you can review them before they run.
 
 ## Config
 
@@ -156,13 +158,15 @@ command  = "/opt/deploy.sh {{version}}"
 [job.when]
 target = "https://ci.example.com/api/build/latest"   # or "local" / "ssh://host" plus command = "..."
 path   = "build.state"   # JSON field (items.0.id for lists); "" = whole output; "@status" = HTTP status or exit code
-op     = "equals"        # equals, not_equals, contains, not_contains, matches, gt, gte, lt, lte, exists, not_exists ("" = always)
+op     = "equals"        # equals, not_equals, contains, not_contains, matches, gt, gte, lt, lte, exists, not_exists,
+                         # older_than, newer_than (dates: value = 30m, 24h, 2d), or "" = always
 value  = "ready"
 
 [job.when.vars]
 version = "build.version"   # {{version}} in the job; {{value}} and {{status}} are always there
 ```
 
+- `older_than` / `newer_than` read the field as a time (RFC 3339, a date, or Unix seconds or milliseconds). A missing or empty time counts as "never", so `older_than` runs, for example "full sync if the last sync finished more than 24h ago, or never ran".
 - If the condition isn't met, the run is recorded as **skipped**: not a failure, no alert.
 - If the check itself can't run (network error, timeout), the run fails and alerts.
 - Variables are shell-quoted in commands and URL-escaped in URLs, so a hostile value can't inject commands.

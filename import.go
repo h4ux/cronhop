@@ -122,38 +122,41 @@ func jobName(cmd string, taken map[string]bool) string {
 	return name
 }
 
-// appendJobs adds jobs to the end of the config file, keeping the user's comments and formatting.
-func appendJobs(path string, jobs []*Job, paused bool) error {
-	type out struct {
-		Name     string `toml:"name"`
-		Schedule string `toml:"schedule"`
-		Target   string `toml:"target"`
-		Command  string `toml:"command"`
-		Paused   bool   `toml:"paused,omitempty"`
+// parseImport reads either a cronhop jobs file (TOML with [[job]]) or crontab lines.
+// Crontab jobs run on target; jobs from a cronhop file keep their own targets.
+func parseImport(data []byte, target string, taken map[string]bool) (jobs []*Job, warnings []string) {
+	var file struct {
+		Notify       string `toml:"notify"`
+		CheckUpdates *bool  `toml:"check_updates"`
+		Job          []*Job `toml:"job"`
 	}
-	var doc struct {
-		Job []out `toml:"job"`
+	md, err := toml.Decode(string(data), &file)
+	if err != nil || len(file.Job) == 0 {
+		return parseCrontab(data, target, taken)
 	}
-	for _, j := range jobs {
-		doc.Job = append(doc.Job, out{j.Name, j.Schedule, j.Target, j.Command, paused})
+	if u := md.Undecoded(); len(u) > 0 {
+		return nil, []string{fmt.Sprintf("unknown keys in the file: %v", u)}
 	}
-	var buf bytes.Buffer
-	buf.WriteString("\n# imported " + time.Now().Format(time.RFC3339) + "\n")
-	if err := toml.NewEncoder(&buf).Encode(doc); err != nil {
-		return err
+	if file.Notify != "" || file.CheckUpdates != nil {
+		warnings = append(warnings, "top-level settings in the file (notify, check_updates) were not imported; set them in Settings")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
+	for _, j := range file.Job {
+		j.notifyOwn = j.Notify
+		if err := j.validate(); err != nil {
+			warnings = append(warnings, fmt.Sprintf("job %q skipped: %v", j.Name, err))
+			continue
+		}
+		if taken[j.Name] {
+			old := j.Name
+			for i := 2; taken[j.Name]; i++ {
+				j.Name = fmt.Sprintf("%s-%d", old, i)
+			}
+			warnings = append(warnings, fmt.Sprintf("job %q already exists, imported as %q", old, j.Name))
+		}
+		taken[j.Name] = true
+		jobs = append(jobs, j)
 	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(buf.Bytes()); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
+	return jobs, warnings
 }
 
 func importCmd(path, src, target string) error {
@@ -167,30 +170,34 @@ func importCmd(path, src, target string) error {
 			target = src // jobs keep running where their crontab came from
 		}
 	}
-	taken := map[string]bool{}
-	existing, err := loadConfig(path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("fix the current config first: %w", err)
-	}
-	for _, j := range existing {
-		taken[j.Name] = true
-	}
-	jobs, warnings := parseCrontab(data, target, taken)
-	for _, w := range warnings {
-		fmt.Fprintln(os.Stderr, "warning:", w)
-	}
-	if len(jobs) == 0 {
-		return errors.New("no jobs found to import")
-	}
-	if err := appendJobs(path, jobs, untrusted); err != nil {
+	var jobs []*Job
+	err = updateConfig(path, func(_ *globals, existing []*Job) ([]*Job, error) {
+		taken := map[string]bool{}
+		for _, j := range existing {
+			taken[j.Name] = true
+		}
+		var warnings []string
+		jobs, warnings = parseImport(data, target, taken)
+		for _, w := range warnings {
+			fmt.Fprintln(os.Stderr, "warning:", w)
+		}
+		if len(jobs) == 0 {
+			return nil, errors.New("no jobs found to import")
+		}
+		for _, j := range jobs {
+			j.Paused = j.Paused || untrusted
+		}
+		return append(existing, jobs...), nil
+	})
+	if err != nil {
 		return err
 	}
 	for _, j := range jobs {
-		fmt.Printf("+ %-20s %-15s %s  %s\n", j.Name, j.Schedule, j.Target, j.Command)
+		fmt.Printf("+ %-24s %-20s %s\n", j.Name, truncate(j.scheduleText(), 20), j.displayTarget())
 	}
 	fmt.Printf("imported %d jobs into %s\n", len(jobs), path)
 	if untrusted {
-		fmt.Println("they came from a URL or pipe, so they are paused: review them with `cronhop edit`, then remove `paused = true`")
+		fmt.Println("they came from a URL or pipe, so they are paused: review them in the dashboard (cronhop open), then remove paused")
 	}
 	return nil
 }

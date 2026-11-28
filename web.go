@@ -54,7 +54,7 @@ type jobView struct {
 	Last      *Run      `json:"last,omitempty"`
 }
 
-var logFileRe = regexp.MustCompile(`^\d{8}-\d{6}\.\d{3}\.log$`)
+var logFileRe = regexp.MustCompile(`^\d{8}-\d{6}\.\d{3}(-\d+)?\.log$`)
 
 func webHandler(ctx context.Context, path, token string) http.Handler {
 	mux := http.NewServeMux()
@@ -293,14 +293,14 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 			for _, j := range jobs {
 				taken[j.Name] = true
 			}
-			parsed, warns := parseCrontab(data, target, taken)
+			parsed, warns := parseImport(data, target, taken)
 			out.Warnings = warns
 			for _, j := range parsed {
 				out.Jobs = append(out.Jobs, inputOf(j))
 			}
 			switch {
 			case len(parsed) == 0:
-				return nil, errors.New("no crontab entries found")
+				return nil, errors.New("no jobs found: paste crontab lines or a cronhop jobs file ([[job]] blocks)")
 			case in.Preview:
 				return nil, errPreviewOnly
 			}

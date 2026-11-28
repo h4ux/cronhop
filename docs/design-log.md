@@ -64,6 +64,8 @@ Short records of decisions and why. Add new entries at the bottom.
 
 **D-031 Update check: daily, notify once, show the right command, never self-update.** The scheduling process asks GitHub's public releases API once a day (hourly ticks make up for sleep) and remembers the last result in `update.json`, so the dashboard and tray read it without network calls. One desktop notification per new version. The update command depends on how cronhop was installed (Homebrew or the install script). It never replaces its own binary: package managers should own that. Opt-out: `check_updates = false`. Dev builds never check.
 
+**D-032 Age conditions and importing cronhop files.** "Run if the last sync is more than 24h old" needs time math, so `older_than` / `newer_than` read timestamps (RFC 3339, dates, Unix seconds or milliseconds), and a missing time counts as never. Import accepts cronhop's own `[[job]]` files as well as crontab lines, so full jobs (headers, rules, checks) can be shared. Imports now save through the same path as the dashboard (atomic, `.bak` kept), which drops comments from `jobs.toml` (see D-025).
+
 ## Not doing (yet)
 
 Web UI, settings window, editing remote crontabs, multi-user, secret storage, `@reboot`, status pages and badges, email alerts (use a webhook-to-email service).
