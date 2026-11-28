@@ -19,27 +19,52 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 //go:embed web/index.html
 var indexHTML []byte
 
-// webToken returns the web UI's access token, creating it on first use.
+var tokenMu sync.Mutex
+
+// webToken returns the web UI's access token, creating it on first use. The web server and the tailnet both ask
+// at startup, so creation is locked here and exclusive on disk (another process may be starting too).
 func webToken() (string, error) {
+	tokenMu.Lock()
+	defer tokenMu.Unlock()
 	p := filepath.Join(stateDir(), "web-token")
-	if b, err := os.ReadFile(p); err == nil && len(bytes.TrimSpace(b)) >= 32 {
-		return string(bytes.TrimSpace(b)), nil
+	for range 40 {
+		if b, err := os.ReadFile(p); err == nil && len(bytes.TrimSpace(b)) >= 32 {
+			return string(bytes.TrimSpace(b)), nil
+		}
+		b := make([]byte, 24)
+		if _, err := rand.Read(b); err != nil {
+			return "", err
+		}
+		t := hex.EncodeToString(b)
+		if err := os.MkdirAll(stateDir(), 0o700); err != nil {
+			return "", err
+		}
+		f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if errors.Is(err, os.ErrExist) {
+			// another process is writing it right now; only an old broken file gets replaced
+			if fi, err := os.Stat(p); err == nil && time.Since(fi.ModTime()) > 5*time.Second {
+				os.Remove(p)
+			}
+			time.Sleep(25 * time.Millisecond)
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		_, err = f.WriteString(t + "\n")
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		return t, err
 	}
-	b := make([]byte, 24)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	t := hex.EncodeToString(b)
-	if err := os.MkdirAll(stateDir(), 0o700); err != nil {
-		return "", err
-	}
-	return t, os.WriteFile(p, []byte(t+"\n"), 0o600)
+	return "", errors.New("couldn't create the web token in " + p)
 }
 
 type jobView struct {
@@ -53,6 +78,10 @@ type jobView struct {
 	Running   bool      `json:"running"`
 	Next      time.Time `json:"next"`
 	Last      *Run      `json:"last,omitempty"`
+	Expect    string    `json:"expect,omitempty"`
+	After     []string  `json:"after,omitempty"`
+	Retries   int       `json:"retries,omitempty"`
+	Secrets   []string  `json:"secrets,omitempty"`
 }
 
 var logFileRe = regexp.MustCompile(`^\d{8}-\d{6}\.\d{3}(-\d+)?\.log$`)
@@ -69,11 +98,14 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 	})
 
 	// A custom Authorization header can't be sent cross-site without CORS, which we never allow, so this also stops CSRF.
+	authOK := func(r *http.Request) bool {
+		return subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) == 1
+	}
 	api := func(h func(r *http.Request) (any, error)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "no-store")
-			if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
+			if !authOK(r) {
 				w.WriteHeader(http.StatusUnauthorized)
 				json.NewEncoder(w).Encode(map[string]string{"error": "bad or missing token"})
 				return
@@ -102,6 +134,10 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 			if j.When != nil {
 				v.Condition = j.When.describe()
 			}
+			if j.Expect != nil {
+				v.Expect = j.Expect.describe()
+			}
+			v.After, v.Retries, v.Secrets = j.After, j.Retries, j.usesSecrets()
 			if j.Paused {
 				v.Paused = "config"
 			}
@@ -205,6 +241,10 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 		if err != nil {
 			return nil, err
 		}
+		lifted, err := liftSecrets([]*Job{nj}, true) // a token typed into a header goes to the secret store
+		if err != nil {
+			return nil, err
+		}
 		old := r.PathValue("name")
 		err = updateConfig(path, func(_ *globals, jobs []*Job) ([]*Job, error) {
 			for i, j := range jobs {
@@ -219,7 +259,7 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 		if err == nil && old != nj.Name {
 			setPaused(old, "", false) // a rename leaves no stale pause behind
 		}
-		return map[string]string{"name": nj.Name}, err
+		return map[string]any{"name": nj.Name, "secrets": lifted}, err
 	}))
 
 	mux.Handle("DELETE /api/jobs/{name}", api(func(r *http.Request) (any, error) {
@@ -280,7 +320,16 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 		if j.When == nil {
 			return nil, errors.New("add a check first")
 		}
-		res, err := runCheck(r.Context(), j)
+		sj, used, err := j.withSecrets()
+		if err != nil {
+			return nil, err
+		}
+		res, err := runCheck(r.Context(), sj)
+		if res != nil && len(used) > 0 { // what the dashboard shows mustn't carry a secret
+			var b strings.Builder
+			redacting(&b, used).Write([]byte(res.Output))
+			res.Output = b.String()
+		}
 		if err != nil {
 			if res != nil { // ran, but the output couldn't be used: still show it
 				return map[string]any{"error": err.Error(), "output": res.Output, "status": res.Status}, nil
@@ -344,6 +393,13 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 			case in.Preview:
 				return nil, errPreviewOnly
 			}
+			lifted, err := liftSecrets(parsed, true)
+			if err != nil {
+				return nil, err
+			}
+			for _, n := range lifted {
+				out.Warnings = append(out.Warnings, "a credential in the file was saved as the secret "+n)
+			}
 			return append(jobs, parsed...), nil
 		})
 		if errors.Is(err, errPreviewOnly) {
@@ -356,7 +412,7 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 		g := readGlobals(path)
 		days, mb := historyLimits(path)
 		return map[string]any{"notify": g.Notify, "check_updates": g.updatesOn(), "history_days": days, "history_mb": mb,
-			"config": path, "version": version}, nil
+			"status_page": g.StatusPage, "config": path, "version": version}, nil
 	}))
 
 	mux.Handle("PUT /api/settings", api(func(r *http.Request) (any, error) {
@@ -365,6 +421,7 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 			CheckUpdates *bool `json:"check_updates"`
 			HistoryDays  *int  `json:"history_days"`
 			HistoryMB    *int  `json:"history_mb"`
+			StatusPage   *bool `json:"status_page"`
 		}
 		if err := readJSON(r, &in); err != nil {
 			return nil, err
@@ -381,6 +438,9 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 			}
 			if in.HistoryMB != nil {
 				g.HistoryMB = in.HistoryMB
+			}
+			if in.StatusPage != nil {
+				g.StatusPage = *in.StatusPage
 			}
 			if in.CheckUpdates != nil {
 				g.CheckUpdates = nil // on is the default, so it isn't written
@@ -428,6 +488,7 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 		}
 		return map[string]bool{"ok": err == nil}, err
 	}))
+	extraRoutes(mux, path, api, readJSON, authOK)
 	return mux
 }
 

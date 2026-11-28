@@ -1,0 +1,358 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+type apiFunc = func(h func(r *http.Request) (any, error)) http.HandlerFunc
+
+// extraRoutes adds secrets, export, system cron, status page and tailnet routes to the dashboard's API.
+func extraRoutes(mux *http.ServeMux, path string, api apiFunc, readJSON func(*http.Request, any) error, authOK func(*http.Request) bool) {
+	mux.Handle("GET /api/secrets", api(func(r *http.Request) (any, error) {
+		jobs, _ := loadConfig(path)
+		usedBy := map[string][]string{}
+		for _, j := range jobs {
+			for _, n := range j.usesSecrets() {
+				if l := usedBy[n]; len(l) == 0 || l[len(l)-1] != j.Name {
+					usedBy[n] = append(l, j.Name)
+				}
+			}
+		}
+		type item struct {
+			Name    string   `json:"name"`
+			UsedBy  []string `json:"used_by"`
+			Missing bool     `json:"missing,omitempty"` // used by a job but not set
+		}
+		out := []item{}
+		set := map[string]bool{}
+		for _, n := range secretNames() {
+			set[n] = true
+			out = append(out, item{Name: n, UsedBy: usedBy[n]})
+		}
+		for n, by := range usedBy {
+			if !set[n] {
+				out = append(out, item{Name: n, UsedBy: by, Missing: true})
+			}
+		}
+		store := "a private file in " + stateDir()
+		if useKeychain() {
+			store = "the macOS Keychain"
+		}
+		return map[string]any{"secrets": out, "store": store}, nil
+	}))
+	mux.Handle("PUT /api/secrets/{name}", api(func(r *http.Request) (any, error) {
+		var in struct{ Value string }
+		if err := readJSON(r, &in); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"ok": true}, setSecret(r.PathValue("name"), in.Value)
+	}))
+	mux.Handle("DELETE /api/secrets/{name}", api(func(r *http.Request) (any, error) {
+		return map[string]bool{"ok": true}, deleteSecret(r.PathValue("name"))
+	}))
+	// POST /api/secrets/lift moves credentials written straight into jobs into the secret store.
+	mux.Handle("POST /api/secrets/lift", api(func(r *http.Request) (any, error) {
+		names, err := liftConfigSecrets(path)
+		return map[string]any{"secrets": names}, err
+	}))
+
+	mux.Handle("GET /api/export", api(func(r *http.Request) (any, error) {
+		b, notes, err := exportConfig(path)
+		return map[string]any{"text": string(b), "notes": notes}, err
+	}))
+
+	mux.Handle("GET /api/system-crons", api(func(r *http.Request) (any, error) { return systemCrons(), nil }))
+	mux.Handle("POST /api/system-crons/{id}/{action}", api(func(r *http.Request) (any, error) {
+		a := r.PathValue("action")
+		if a != "move" && a != "copy" {
+			return nil, errors.New("unknown action")
+		}
+		j, err := adoptSysCron(path, r.PathValue("id"), a == "move")
+		if j == nil {
+			return nil, err
+		}
+		return map[string]string{"name": j.Name}, err
+	}))
+
+	mux.Handle("GET /api/tailnet", api(func(r *http.Request) (any, error) {
+		g := readGlobals(path)
+		tn.Lock()
+		here, info := tn.srv != nil, tn.info
+		tn.Unlock()
+		if !here {
+			info = readTailnetInfo()
+		}
+		info.Enabled = g.Tailnet
+		if info.Name == "" {
+			info.Name = tailnetNodeName(g)
+		}
+		_, keyErr := getSecret("TS_AUTHKEY")
+		return map[string]any{"info": info, "name": g.TailnetName, "default_name": tailnetNodeName(globals{}),
+			"allow": g.TailnetAllow, "has_key": keyErr == nil}, nil
+	}))
+	mux.Handle("PUT /api/tailnet", api(func(r *http.Request) (any, error) {
+		var in struct {
+			Enabled bool
+			Name    string
+			Allow   []string
+			AuthKey string `json:"auth_key"`
+		}
+		if err := readJSON(r, &in); err != nil {
+			return nil, err
+		}
+		in.Name = strings.ToLower(strings.TrimSpace(in.Name))
+		if in.Name != "" && !hostLabelRe.MatchString(in.Name) {
+			return nil, errors.New("the device name uses letters, digits and -")
+		}
+		var allow []string
+		for _, a := range in.Allow {
+			if a = strings.TrimSpace(a); a != "" {
+				allow = append(allow, a)
+			}
+		}
+		if k := strings.TrimSpace(in.AuthKey); k != "" {
+			if !strings.HasPrefix(k, "tskey-") {
+				return nil, errors.New("a Tailscale auth key starts with tskey-")
+			}
+			if err := setSecret("TS_AUTHKEY", k); err != nil {
+				return nil, err
+			}
+		}
+		err := updateConfig(path, func(g *globals, jobs []*Job) ([]*Job, error) {
+			g.Tailnet, g.TailnetName, g.TailnetAllow = in.Enabled, in.Name, allow
+			if in.Name == tailnetNodeName(globals{}) {
+				g.TailnetName = ""
+			}
+			return jobs, nil
+		})
+		return map[string]bool{"ok": err == nil}, err
+	}))
+	mux.Handle("POST /api/tailnet/logout", api(func(r *http.Request) (any, error) {
+		err := updateConfig(path, func(g *globals, jobs []*Job) ([]*Job, error) {
+			g.Tailnet = false
+			return jobs, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		stopTailnet(true)
+		return map[string]bool{"ok": true}, nil
+	}))
+	mux.Handle("GET /api/peers", api(func(r *http.Request) (any, error) { return tailnetPeers(r.Context()) }))
+	mux.HandleFunc("/api/peers/{peer}/{rest...}", func(w http.ResponseWriter, r *http.Request) {
+		if !authOK(r) {
+			http.Error(w, `{"error":"bad or missing token"}`, http.StatusUnauthorized)
+			return
+		}
+		proxyPeer(w, r)
+	})
+
+	// The status page and badges are public (no token), so they're off unless status_page = true,
+	// and show only job names and results: no commands, targets or output.
+	statusOn := func(w http.ResponseWriter) bool {
+		if !readGlobals(path).StatusPage {
+			http.Error(w, "the status page is off (Settings → Status page)", http.StatusNotFound)
+			return false
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		return true
+	}
+	mux.HandleFunc("GET /status.json", func(w http.ResponseWriter, r *http.Request) {
+		if statusOn(w) {
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(publicStatus(path))
+		}
+	})
+	mux.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) {
+		if !statusOn(w) {
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'")
+		w.Write(statusHTML(publicStatus(path)))
+	})
+	mux.HandleFunc("GET /badge/{file}", func(w http.ResponseWriter, r *http.Request) {
+		name, ok := strings.CutSuffix(r.PathValue("file"), ".svg")
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		if !statusOn(w) {
+			return
+		}
+		for _, s := range publicStatus(path).Jobs {
+			if s.Name == name {
+				w.Header().Set("Content-Type", "image/svg+xml")
+				w.Write(badgeSVG(name, s.Status))
+				return
+			}
+		}
+		http.NotFound(w, r)
+	})
+}
+
+var hostLabelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+type jobStatus struct {
+	Name   string    `json:"name"`
+	Status string    `json:"status"` // ok, failing, paused, skipped, never
+	Last   time.Time `json:"last,omitzero"`
+	Uptime *float64  `json:"uptime_24h"`
+}
+
+type statusDoc struct {
+	OK   bool        `json:"ok"` // no job failing
+	Jobs []jobStatus `json:"jobs"`
+	At   time.Time   `json:"at"`
+}
+
+func publicStatus(path string) statusDoc {
+	jobs, _ := loadConfig(path)
+	runs, _ := readRuns()
+	paused := readPaused()
+	now := time.Now()
+	d := statusDoc{OK: true, At: now, Jobs: []jobStatus{}}
+	last := map[string]Run{}
+	for _, r := range runs {
+		last[r.Job] = r
+	}
+	for _, j := range jobs {
+		s := jobStatus{Name: j.Name, Status: "never", Uptime: computeStats(runs, j.Name, now).Uptime["24h"]}
+		if r, ok := last[j.Name]; ok {
+			s.Last = r.Start
+			switch {
+			case r.Skipped:
+				s.Status = "skipped"
+			case r.OK:
+				s.Status = "ok"
+			default:
+				s.Status, d.OK = "failing", false
+			}
+		}
+		if j.Paused || paused[j.Name] != "" {
+			s.Status = "paused"
+		}
+		d.Jobs = append(d.Jobs, s)
+	}
+	return d
+}
+
+var statusColor = map[string]string{"ok": "#16a34a", "failing": "#dc2626", "paused": "#d97706", "skipped": "#6b7280", "never": "#6b7280"}
+
+func badgeSVG(label, status string) []byte {
+	// approximate text widths: 6.5px a character at 11px Verdana
+	lw, sw := 10+len(label)*13/2, 10+len(status)*13/2
+	label, c := html.EscapeString(label), statusColor[status]
+	return fmt.Appendf(nil, `<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="20" role="img" aria-label="%s: %s">`+
+		`<rect width="%d" height="20" fill="#555"/><rect x="%d" width="%d" height="20" fill="%s"/>`+
+		`<g fill="#fff" font-family="Verdana,sans-serif" font-size="11"><text x="5" y="14">%s</text><text x="%d" y="14">%s</text></g></svg>`,
+		lw+sw, label, status, lw, lw, sw, c, label, lw+5, status)
+}
+
+func statusHTML(d statusDoc) []byte {
+	var b strings.Builder
+	head := "All jobs healthy"
+	if !d.OK {
+		head = "Some jobs are failing"
+	}
+	fmt.Fprintf(&b, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>cronhop status</title>
+<style>body{font:15px system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;color:#111}h1{font-size:22px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #e5e7eb;flex-wrap:wrap}
+.s{font-weight:600}.m{color:#6b7280;font-size:13px}@media(prefers-color-scheme:dark){body{background:#0b0d12;color:#e5e7eb}.row{border-color:#1f2430}}</style>
+<h1>%s</h1>`, head)
+	for _, j := range d.Jobs {
+		up := ""
+		if j.Uptime != nil {
+			up = fmt.Sprintf(" · %.4g%% in 24h", *j.Uptime)
+		}
+		last := "never ran"
+		if !j.Last.IsZero() {
+			last = "last run " + j.Last.Format("Jan 2 15:04")
+		}
+		fmt.Fprintf(&b, `<div class="row"><span>%s</span><span><span class="s" style="color:%s">%s</span> <span class="m">%s%s</span></span></div>`,
+			html.EscapeString(j.Name), statusColor[j.Status], j.Status, last, up)
+	}
+	fmt.Fprintf(&b, `<p class="m">Updated %s · <a href="status.json">JSON</a></p>`, d.At.Format("Jan 2 15:04:05"))
+	return []byte(b.String())
+}
+
+// exportConfig returns the jobs as a cronhop file to share or back up: credentials become {{secret.NAME}},
+// passwords in URLs and alert webhooks are removed.
+func exportConfig(path string) ([]byte, []string, error) {
+	jobs, err := loadConfig(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	names, err := liftSecrets(jobs, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	var notes []string
+	for _, n := range names {
+		notes = append(notes, "a credential was replaced by {{secret."+n+"}}")
+	}
+	scrub := func(target string) string {
+		if u, err := url.Parse(target); err == nil && u.User != nil {
+			if _, has := u.User.Password(); has {
+				u.User = url.UserPassword(u.User.Username(), "REPLACE_ME")
+				notes = append(notes, "a password in "+u.Redacted()+" was replaced by REPLACE_ME")
+				return u.String()
+			}
+		}
+		return target
+	}
+	for _, j := range jobs {
+		j.Target = scrub(j.Target)
+		if j.When != nil {
+			j.When.Target = scrub(j.When.Target)
+		}
+		if j.notifyOwn != "" {
+			j.notifyOwn = ""
+			notes = append(notes, "the alert webhook of "+j.Name+" was left out")
+		}
+	}
+	var all []string
+	for _, j := range jobs {
+		all = append(all, j.usesSecrets()...)
+	}
+	slices.Sort(all)
+	all = slices.Compact(all)
+	header := "# cronhop jobs, exported " + time.Now().Format("2006-01-02") + ". Import with: cronhop import <this file>\n"
+	if len(all) > 0 {
+		header += "# Secrets this file needs (set them with `cronhop secret set NAME` or in Settings → Secrets):\n"
+		for _, n := range all {
+			header += "#   " + n + "\n"
+		}
+	}
+	b, err := encodeConfig(globals{}, jobs, header+"\n")
+	return b, notes, err
+}
+
+// liftConfigSecrets moves credentials typed into the config's jobs into the secret store.
+func liftConfigSecrets(path string) ([]string, error) {
+	var names []string
+	err := updateConfig(path, func(_ *globals, jobs []*Job) ([]*Job, error) {
+		var err error
+		names, err = liftSecrets(jobs, true)
+		if len(names) == 0 && err == nil {
+			return nil, errNothing
+		}
+		return jobs, err
+	})
+	if errors.Is(err, errNothing) {
+		err = nil
+	}
+	return names, err
+}
+
+var errNothing = errors.New("nothing to change")

@@ -143,6 +143,20 @@ func trayReady(ctx context.Context, path string) {
 				desktopNotify("cronhop " + u.Current + " is up to date.")
 			}
 		})
+		if runtime.GOOS == "darwin" && !brewService() { // with brew services, brew owns starting at login
+			login := systray.AddMenuItemCheckbox("Open at login", "Start cronhop when you log in", loginItemOn())
+			onClick(stop, login, func() {
+				if err := setLoginItem(!login.Checked()); err != nil {
+					desktopNotify("Couldn't change Open at login: " + err.Error())
+					return
+				}
+				if loginItemOn() {
+					login.Check()
+				} else {
+					login.Uncheck()
+				}
+			})
+		}
 		onClick(stop, systray.AddMenuItem("Edit config file…", ""), func() { ensureConfig(path); openPath(path) })
 		onClick(stop, systray.AddMenuItem("Open logs folder", ""), func() { openPath(filepath.Join(stateDir(), "logs")) })
 		systray.AddSeparator()

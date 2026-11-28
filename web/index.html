@@ -123,13 +123,22 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
 .badge{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600}
 .badge.yes{background:#dcfce7;color:#166534}.badge.no{background:#fee2e2;color:#991b1b}
 @media (prefers-color-scheme:dark){.badge.yes{background:#14532d;color:#bbf7d0}.badge.no{background:#7f1d1d;color:#fecaca}}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:11px;color:var(--mut);white-space:nowrap}
+.s-system{background:#f3e8ff;color:#6b21a8}@media (prefers-color-scheme:dark){.s-system{background:#3b0764;color:#e9d5ff}}
+[data-status=system]{border-left-color:#a855f7}
+#machineBox{display:flex;gap:6px;align-items:center;font-size:13px}#machineBox select{width:auto;max-width:220px;padding:4px 8px}
+.remote header{box-shadow:inset 0 -3px 0 var(--acc)}
+.fleet{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;padding:12px 16px}
+.mcard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:6px;cursor:pointer;background:var(--bg)}
+.mcard:hover{border-color:var(--acc)}.mcard.cur{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 0}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font:12px ui-monospace,Menlo,monospace}.kv span:nth-child(odd){color:var(--mut)}
 </style>
 </head>
 <body>
 <header>
   <svg viewBox="0 0 64 64" width="28" height="28" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#2563EB"/><g fill="#fff"><circle cx="18" cy="24" r="4.5"/><circle cx="30" cy="24" r="4.5"/><circle cx="18" cy="36" r="4.5"/><circle cx="30" cy="36" r="4.5"/><circle cx="42" cy="36" r="4.5"/><circle cx="18" cy="48" r="4.5"/><circle cx="30" cy="48" r="4.5"/><circle cx="42" cy="48" r="4.5"/></g><circle cx="50" cy="14" r="6" fill="#FDE047"/></svg>
-  <h1>cronhop</h1><span class="sp"></span><span id="status" class="m" aria-live="polite"></span>
+  <h1>cronhop</h1><span id="machineBox" hidden><span class="m">on</span><select id="machine" aria-label="Machine"></select></span><span class="sp"></span><span id="status" class="m" aria-live="polite"></span>
   <span id="topacts" hidden style="display:flex;gap:8px"><button id="bImport">Import</button><button id="bSettings">Settings</button><button id="bNew" class="pri">New job</button></span>
 </header>
 
@@ -148,7 +157,9 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
     <span class="sp"></span><button type="button" id="updClose" aria-label="Dismiss until the next version">×</button>
   </div>
   <div id="listView" class="stack" style="gap:24px">
+    <section class="card" id="fleetCard" hidden><h2><span>Machines</span><span class="hint">On your tailnet. Pick one to see and manage its jobs.</span></h2><div id="fleet" class="fleet"></div></section>
     <section class="card"><h2><span>Jobs</span><span id="jsum" class="sums"></span></h2><div id="jobs" class="rows"></div></section>
+    <section class="card" id="sysCard" hidden><h2><span>System cron <span class="sb s-system">managed by the system</span></span><span class="hint">Run by this machine's own cron, not cronhop</span></h2><div id="sys" class="rows"></div></section>
     <section class="card"><h2><span>Recent runs</span><span class="hint">Click a run to see what happened</span></h2><div id="hist" class="rows"></div></section>
   </div>
   <div id="detailView" class="stack" style="gap:16px" hidden>
@@ -191,7 +202,10 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
       <div class="seg" role="radiogroup" aria-label="Schedule type">
         <label><input type="radio" name="smode" value="cron" checked>Simple schedule</label>
         <label><input type="radio" name="smode" value="rules">Smart rules</label>
+        <label><input type="radio" name="smode" value="after">After another job</label>
       </div>
+      <div data-s="after" class="stack"><p class="hint" style="margin:0">Runs each time one of these jobs succeeds, for example a cleanup after a backup.</p>
+        <div class="chips" id="afterChips"></div><p class="hint" id="afterNone" hidden>Create another job first.</p></div>
       <div class="row" data-s="cron">
         <label class="f">Repeat <select name="preset"><option value="* * * * *">Every minute</option><option value="*/5 * * * *">Every 5 minutes</option><option value="*/15 * * * *">Every 15 minutes</option><option value="*/30 * * * *">Every 30 minutes</option><option value="@hourly">Every hour</option><option value="0 */3 * * *">Every 3 hours</option><option value="0 3 * * *">Every day at 03:00</option><option value="0 9 * * 1-5">Weekdays at 09:00</option><option value="0 10 * * 6,0">Weekends at 10:00</option><option value="0 9 * * 1">Mondays at 09:00</option><option value="0 0 1 * *">First day of the month</option><option value="">Custom…</option></select></label>
         <label class="f">Cron expression <input name="schedule" placeholder="0 3 * * *" autocomplete="off"><small>Or @every 10m, @daily, @weekly</small></label>
@@ -202,8 +216,8 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
         <button type="button" class="add" id="addRule">+ Add rule</button>
         <p class="hint" id="keepCron" hidden></p>
       </div>
-      <label class="f">Timezone <input name="timezone" list="zones" placeholder="System timezone" autocomplete="off"></label>
-      <div class="preview" id="jPreview" aria-live="polite"></div>
+      <label class="f" data-s="cron rules">Timezone <input name="timezone" list="zones" placeholder="System timezone" autocomplete="off"></label>
+      <div class="preview" id="jPreview" aria-live="polite" data-s="cron rules"></div>
     </fieldset>
 
     <fieldset class="sec"><legend><label class="chk"><input type="checkbox" name="useCheck"> Only run if a check passes (flow)</label></legend>
@@ -237,6 +251,20 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
       </div>
     </fieldset>
 
+    <fieldset class="sec"><legend><label class="chk"><input type="checkbox" name="useExpect"> Check the result for success</label></legend>
+      <div id="expectBox" class="stack" hidden>
+        <p class="hint" style="margin:0">Without this, a run is ok when the command exits 0 or the URL answers below 400. With it, the result must also pass this test, for example a JSON field <code>ok</code> that equals <code>true</code>.</p>
+        <div class="row">
+          <label class="f">Look at <select name="elook"><option value="json">A JSON field</option><option value="body">The whole output</option><option value="status">HTTP status / exit code</option></select></label>
+          <label class="f" data-elook="json">Field <input name="epath" list="fields" placeholder="ok" autocomplete="off"></label>
+        </div>
+        <div class="row">
+          <label class="f">It succeeded if it <select name="eop"></select></label>
+          <label class="f" data-eval>Value <input name="evalue" list="cvalues" placeholder="true" autocomplete="off"></label>
+        </div>
+      </div>
+    </fieldset>
+
     <details><summary>More options</summary><div class="stack">
       <div class="row"><label class="f">Timeout <select name="timeoutSel"><option value="">No limit</option><option>30s</option><option>1m</option><option>5m</option><option>10m</option><option>30m</option><option>1h</option><option>2h</option><option>6h</option><option value="custom">Custom…</option></select>
           <input name="timeout" placeholder="e.g. 45m" hidden aria-label="Custom timeout"></label>
@@ -244,6 +272,8 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
       <div class="row"><label class="f">Alert webhook <input name="notify" type="url" list="hooks" placeholder="Uses the default from Settings"><small>Slack, Discord, Telegram or any URL</small></label>
         <label class="f">Auto-pause after failures in a row <select name="pauseSel"><option value="0">Never</option><option>1</option><option>3</option><option>5</option><option>10</option><option>25</option><option value="custom">Custom…</option></select>
           <input name="pause_after" type="number" min="1" hidden aria-label="Custom failure count"></label></div>
+      <div class="row"><label class="f">If a run fails, try again <select name="retries"><option value="0">No retries</option><option value="1">Once</option><option value="2">2 times</option><option value="3">3 times</option><option value="5">5 times</option></select></label>
+        <label class="f">First retry after <select name="retry_delay"><option value="10s">10 seconds</option><option value="">30 seconds</option><option value="1m">1 minute</option><option value="5m">5 minutes</option><option value="15m">15 minutes</option></select><small>Each next wait is twice as long.</small></label></div>
     </div></details>
     <p class="err" id="jErr" role="alert"></p>
   </div>
@@ -293,6 +323,30 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
       <div><button type="button" id="hPrune">Save and clean up now</button> <span id="hOut" class="hint" aria-live="polite"></span></div>
       <small class="hint">Runs older than this, and their output, are removed. Over the size limit, the oldest output goes first. Checked every hour; uptime needs 30 days to show the 30-day figure.</small>
     </fieldset>
+    <fieldset class="sec"><legend>Secrets</legend>
+      <p class="hint" style="margin:0">Use a secret in a job as <code>{{secret.NAME}}</code>, for example the header <code>Authorization: Bearer {{secret.API_TOKEN}}</code>. Values are kept in <span id="secStore">a safe place</span>, are never shown again, and are hidden in run output. A token typed straight into a job's header is moved here when you save.</p>
+      <div id="secList" class="rows"></div>
+      <div class="hdr"><input id="secName" placeholder="NAME" aria-label="Secret name" autocomplete="off"><input id="secVal" type="password" placeholder="Value" aria-label="Secret value" autocomplete="new-password"><button type="button" id="secAdd">Save</button></div>
+      <div><button type="button" id="secLift">Move tokens from jobs into secrets</button> <span id="secOut" class="hint" aria-live="polite"></span></div>
+    </fieldset>
+    <fieldset class="sec" id="tnBox"><legend>Tailnet: all your machines in one dashboard</legend>
+      <p class="hint" style="margin:0">Each machine's cronhop joins your <a href="https://tailscale.com" target="_blank" rel="noopener">Tailscale</a> network as its own device. Then this dashboard shows and manages the jobs of every machine, with no ports opened. Only you (the tailnet account that signs it in) can connect, plus anyone you list below.</p>
+      <label class="chk"><input type="checkbox" name="tnOn"> Join my tailnet</label>
+      <div class="row"><label class="f">Device name <input name="tnName" autocomplete="off"><small>Other machines see it under this name.</small></label>
+        <label class="f">Auth key (optional) <input name="tnKey" type="password" placeholder="tskey-auth-…" autocomplete="off"><small>For servers without a browser. Saved as a secret.</small></label></div>
+      <label class="f">Also allow <input name="tnAllow" placeholder="friend@example.com, tag:servers" autocomplete="off"><small>Other Tailscale logins or tags (comma-separated). Needed when the machine was added with a tagged key.</small></label>
+      <p class="hint" id="tnState" style="margin:0" aria-live="polite"></p>
+      <div><button type="button" id="tnSave">Apply</button> <button type="button" id="tnOut" class="danger" hidden>Sign out and leave the tailnet</button></div>
+    </fieldset>
+    <fieldset class="sec"><legend>Status page and badges</legend>
+      <label class="chk"><input type="checkbox" name="status_page"> Serve a read-only status page</label>
+      <small class="hint">Shows only job names and whether they're ok: no commands, targets or output. Open to anyone who can reach this address (on a tailnet: your devices).</small>
+      <p class="hint" id="spLinks" style="margin:0"></p>
+    </fieldset>
+    <fieldset class="sec"><legend>Export</legend>
+      <div><button type="button" id="bExport">Download jobs file</button> <span id="exOut" class="hint" aria-live="polite"></span></div>
+      <small class="hint">A cronhop file to back up or share. Credentials become <code>{{secret.NAME}}</code>; passwords in URLs and alert webhooks are left out. Import it anywhere with Import → Paste, or <code>cronhop import</code>.</small>
+    </fieldset>
     <fieldset class="sec"><legend>Updates</legend>
       <p class="hint" id="uInfo" style="margin:0"></p>
       <div><button type="button" id="uCheck">Check now</button> <span id="uOut" class="hint" aria-live="polite"></span></div>
@@ -313,7 +367,11 @@ const startView = hp.get('view');
 if (location.hash) history.replaceState(null, '', location.pathname); // keep the token out of the address bar
 let timer, editing = null;
 
-async function api(path, method = 'GET', body) {
+// machine: '' is this machine; otherwise another cronhop on the tailnet, reached through this one.
+let machine = '';
+const LOCAL_ONLY = ['/api/peers', '/api/tailnet', '/api/update'];
+async function api(path, method = 'GET', body, on = machine) {
+  if (on && !LOCAL_ONLY.some(p => path.startsWith(p))) path = '/api/peers/' + encodeURIComponent(on) + path.slice(4);
   const opts = {method, headers: {Authorization: 'Bearer ' + token}};
   if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   const r = await fetch(path, opts);
@@ -338,7 +396,7 @@ const STATUS = {ok: 'Ok', failed: 'Failed', running: 'Running', skipped: 'Skippe
 const runStatus = r => r.skipped ? 'skipped' : r.ok ? 'ok' : 'failed';
 const jobStatus = j => j.running ? 'running' : j.paused ? 'paused' : j.last ? runStatus(j.last) : 'never';
 const badge = s => el('span', {className: 'sb s-' + s, textContent: STATUS[s]});
-const nextText = j => j.paused ? 'paused (' + j.paused + ')' : new Date(j.next).getFullYear() < 2000 ? 'never' : ago(j.next);
+const nextText = j => j.paused ? 'paused (' + j.paused + ')' : new Date(j.next).getFullYear() < 2000 ? (j.after && j.after.length ? 'after ' + j.after.join(', ') : 'never') : ago(j.next);
 const fmtMs = ms => ms < 1000 ? ms + 'ms' : ms < 60000 ? (ms / 1000).toFixed(1) + 's' : Math.floor(ms / 60000) + 'm ' + Math.round(ms % 60000 / 1000) + 's';
 const fmtBytes = b => b < 1024 ? b + ' B' : b < 1 << 20 ? (b / 1024).toFixed(1) + ' KB' : b < 1 << 30 ? (b / (1 << 20)).toFixed(1) + ' MB' : (b / (1 << 30)).toFixed(2) + ' GB';
 function asButton(node, fn, label) {
@@ -355,8 +413,14 @@ function jobActions(j) {
     el('button', {textContent: 'Edit', onclick: e => { e.stopPropagation(); openJob(j.name); }}));
 }
 function jobMeta(j) {
-  return [el('div', {className: 'jmeta'}, el('span', {textContent: j.schedule + (j.timezone ? ' · ' + j.timezone : '')}), el('code', {textContent: j.target})),
-    j.condition ? el('div', {className: 'jmeta', textContent: '⤷ ' + j.condition}) : ''];
+  const tags = [];
+  if (j.after && j.after.length) tags.push('runs after ' + j.after.join(', '));
+  if (j.expect) tags.push('✓ ok if ' + j.expect);
+  if (j.retries) tags.push('retries ' + j.retries + '×');
+  if (j.secrets && j.secrets.length) tags.push('🔑 ' + [...new Set(j.secrets)].join(', '));
+  return [el('div', {className: 'jmeta'}, el('span', {textContent: (j.schedule || 'no schedule of its own') + (j.timezone ? ' · ' + j.timezone : '')}), el('code', {textContent: j.target})),
+    j.condition ? el('div', {className: 'jmeta', textContent: '⤷ ' + j.condition}) : '',
+    tags.length ? el('div', {className: 'jmeta'}, ...tags.map(t => el('span', {className: 'tag', textContent: t}))) : ''];
 }
 
 // --- runs (shared by the dashboard and a job's page); open rows survive refreshes ---
@@ -389,17 +453,22 @@ function runRow(r, showJob) {
 }
 
 // --- the dashboard ---
+let noticeUntil = 0;
+function notice(msg) { $('status').textContent = msg; noticeUntil = Date.now() + 10000; }
 async function refresh() {
   try {
     if (detail) await renderDetail(false);
     else {
       const [jobs, hist] = await Promise.all([api('/api/jobs'), api('/api/history?limit=30')]);
       renderJobs(jobs); renderHist(hist);
+      if (Date.now() - sysAt > 30000) { sysAt = Date.now(); api('/api/system-crons').then(renderSys).catch(() => {}); loadFleet(); }
     }
-    $('status').textContent = 'Updated ' + new Date().toLocaleTimeString();
+    if (Date.now() > noticeUntil) $('status').textContent = 'Updated ' + new Date().toLocaleTimeString();
   } catch (e) { if (e.message !== 'auth') $('status').textContent = e.message; }
 }
+let lastJobs = [], sysAt = 0;
 function renderJobs(jobs) {
+  lastJobs = jobs;
   const hosts = new Set(jobs.map(j => j.target).filter(t => t.startsWith('ssh://')).map(t => t.slice(6)));
   $('hosts').replaceChildren(...[...hosts].map(h => el('option', {value: h})));
   const counts = {};
@@ -420,6 +489,67 @@ function renderJobs(jobs) {
       el('button', {className: 'pri', textContent: 'Create a job', onclick: () => openJob()}), ' ',
       el('button', {textContent: 'Import', onclick: openImport}))]));
 }
+function renderSys(list) {
+  $('sysCard').hidden = !list.length;
+  $('sys').replaceChildren(...list.map(c => {
+    const row = el('div', {className: 'jrow'}); row.dataset.status = 'system';
+    const main = el('div', {className: 'jmain', style: 'cursor:default'},
+      el('div', {className: 'jname'}, el('code', {textContent: c.command, style: 'font-size:13px;overflow-wrap:anywhere'}), el('span', {className: 'sb s-system', textContent: 'system'})),
+      el('div', {className: 'jmeta'}, el('span', {textContent: c.schedule}), el('span', {textContent: c.source + (c.user ? ' · as ' + c.user : '')})));
+    const when = el('div', {className: 'jwhen'}, el('div', {}, el('span', {className: 'm', textContent: 'Next '}), c.next ? ago(c.next) : '—'));
+    const acts = el('div', {className: 'acts'});
+    const adopt = async move => {
+      const msg = move ? 'Move this job to cronhop? It becomes a cronhop job (with history, alerts and the dashboard) and its line in your crontab is commented out.'
+        : 'Copy this job into cronhop? The copy starts paused, because the system still runs the original. Remove the original yourself before resuming the copy.';
+      if (!confirm(msg)) return;
+      try { const r = await api('/api/system-crons/' + c.id + '/' + (move ? 'move' : 'copy'), 'POST'); sysAt = 0; refresh(); notice((move ? 'Moved to cronhop as ' : 'Copied as ') + r.name); }
+      catch (e) { if (e.message !== 'auth') alert(e.message); }
+    };
+    if (c.movable) acts.append(el('button', {className: 'pri', textContent: 'Move to cronhop', onclick: () => adopt(true)}));
+    acts.append(el('button', {textContent: 'Copy to cronhop', onclick: () => adopt(false)}));
+    row.append(main, when, acts);
+    return row;
+  }));
+}
+
+// --- machines on the tailnet ---
+let peers = [];
+async function loadFleet() {
+  try { peers = await api('/api/peers', 'GET', undefined, ''); } catch { peers = []; }
+  const sel = $('machine');
+  sel.replaceChildren(el('option', {value: '', textContent: 'this machine'}), ...peers.map(p => el('option', {value: p.name, textContent: p.name + (p.online ? '' : ' (offline)')})));
+  if (machine && !peers.some(p => p.name === machine)) sel.append(el('option', {value: machine, textContent: machine + ' (gone)'}));
+  sel.value = machine;
+  $('machineBox').hidden = !peers.length && !machine;
+  $('fleetCard').hidden = !peers.length;
+  if (!peers.length) return;
+  const all = [{name: '', label: 'This machine', online: true}, ...peers.map(p => ({...p, label: p.name}))];
+  const res = await Promise.all(all.map(async m => {
+    if (!m.online) return {m, err: 'offline' + (m.last_seen ? ', seen ' + ago(m.last_seen) : '')};
+    try { return {m, jobs: await api('/api/jobs', 'GET', undefined, m.name)}; } catch (e) { return {m, err: e.message}; }
+  }));
+  $('fleet').replaceChildren(...res.map(({m, jobs, err}) => {
+    const counts = {};
+    (jobs || []).forEach(j => { const s = jobStatus(j); counts[s] = (counts[s] || 0) + 1; });
+    const c = el('div', {className: 'mcard' + (m.name === machine ? ' cur' : '')}, el('strong', {textContent: m.label}),
+      el('div', {className: 'm', style: 'font-size:12px', textContent: err ? err : jobs.length + ' job' + (jobs.length === 1 ? '' : 's') + (m.os ? ' · ' + m.os : '')}),
+      el('div', {className: 'sums'}, ...Object.entries(counts).map(([s, n]) => el('span', {className: 'sb s-' + s, textContent: n + ' ' + STATUS[s].toLowerCase()}))));
+    c.dataset.status = err ? 'failed' : counts.failed ? 'failed' : 'ok';
+    return asButton(c, () => setMachine(m.name), 'Show the jobs on ' + m.label);
+  }));
+}
+function setMachine(name) {
+  if (name === machine) return;
+  machine = name; document.body.classList.toggle('remote', !!name);
+  logCache.clear(); openRuns.clear(); sysAt = 0;
+  $('sysCard').hidden = true; $('jobs').replaceChildren(); $('hist').replaceChildren();
+  if (detail) { detail = null; $('detailView').hidden = true; $('listView').hidden = false; }
+  $('machine').value = name;
+  document.querySelectorAll('.mcard').forEach(c => c.classList.toggle('cur', c.getAttribute('aria-label') === 'Show the jobs on ' + (name || 'This machine')));
+  refresh();
+}
+$('machine').onchange = e => setMachine(e.target.value);
+
 function renderHist(h) {
   $('hist').replaceChildren(...(h.length ? h.map(r => runRow(r, true)) : [el('div', {className: 'empty', textContent: 'No runs yet.'})]));
 }
@@ -497,6 +627,19 @@ const radio = name => fj.querySelector(`input[name=${name}]:checked`).value;
 function setRadio(name, v) { fj.querySelector(`input[name=${name}][value="${v}"]`).checked = true; }
 function setKind(k) { setRadio('kind', k); isOn('data-k', k); fj.dataset.kind = k; }
 function setMode(m) { setRadio('smode', m); isOn('data-s', m); if (m === 'rules' && !$('rules').children.length) addRule({days: 'weekdays', every: '1h'}); }
+F.eop.innerHTML = [...F.op.options].filter(o => o.value).map(o => o.outerHTML).join('');
+function setELook(v) { F.elook.value = v; isOn('data-elook', v); }
+function syncEOp() { fj.querySelector('[data-eval]').hidden = ['exists', 'not_exists', 'is_today', 'not_today'].includes(F.eop.value); }
+let keepAfter = [];
+function renderAfter(selected) {
+  const names = lastJobs.map(j => j.name).filter(n => n !== editing);
+  $('afterChips').replaceChildren(...names.map(n => el('label', {}, el('input', {type: 'checkbox', value: n, checked: selected.includes(n)}), n)));
+  $('afterNone').hidden = names.length > 0;
+}
+function selectOpt(sel, v, label) {
+  if (![...sel.options].some(o => o.value === v)) sel.append(el('option', {value: v, textContent: label || v}));
+  sel.value = v;
+}
 function setCKind(k) { setRadio('ckind', k); isOn('data-c', k); }
 function setLook(v) { F.look.value = v; isOn('data-look', v); }
 function syncOp() {
@@ -611,8 +754,11 @@ function collectRule(c, i) {
   return r;
 }
 function scheduleBody() {
-  const b = {timezone: F.timezone.value.trim(), command: F.command.value};
-  if (radio('smode') === 'cron') {
+  const b = {timezone: F.timezone.value.trim(), command: F.command.value, after: keepAfter};
+  if (radio('smode') === 'after') {
+    b.after = [...$('afterChips').querySelectorAll('input:checked')].map(i => i.value); b.timezone = '';
+    if (!b.after.length) throw 'Pick the job (or jobs) it runs after.';
+  } else if (radio('smode') === 'cron') {
     b.schedule = F.schedule.value.trim();
     if (!b.schedule) throw 'Choose how often it repeats.';
   } else {
@@ -627,6 +773,7 @@ function preview() {
   pt = setTimeout(async () => {
     const p = $('jPreview');
     let b;
+    if (radio('smode') === 'after') { p.textContent = ''; return; }
     try { b = scheduleBody(); } catch (e) { p.textContent = ''; return; }
     try {
       const n = await api('/api/schedule-preview', 'POST', b);
@@ -697,7 +844,14 @@ function jobBody(test) {
   let sched;
   try { sched = scheduleBody(); } catch (e) { if (!test) throw e; sched = {schedule: '@daily', timezone: F.timezone.value.trim()}; } // testing the check doesn't need a finished schedule
   const b = {name: F.name.value.trim(), ...sched, on_missed: F.on_missed.value, notify: F.notify.value.trim(),
-    timeout: customVal(F.timeoutSel, F.timeout), pause_after: +customVal(F.pauseSel, F.pause_after) || 0, command: F.command.value || (test ? 'true' : ''), when: checkBody(test)};
+    timeout: customVal(F.timeoutSel, F.timeout), pause_after: +customVal(F.pauseSel, F.pause_after) || 0, command: F.command.value || (test ? 'true' : ''), when: checkBody(test),
+    retries: +F.retries.value, retry_delay: F.retry_delay.value, expect: null};
+  if (F.useExpect.checked) {
+    const look = F.elook.value;
+    b.expect = {path: look === 'json' ? F.epath.value.trim() : look === 'status' ? '@status' : '', op: F.eop.value, value: F.evalue.value};
+    if (look === 'json' && !b.expect.path && !test) throw 'Enter the JSON field the success check looks at, like ok.';
+    if (['exists', 'not_exists', 'is_today', 'not_today'].includes(b.expect.op)) b.expect.value = '';
+  }
   if (k === 'local') b.target = 'local';
   if (k === 'ssh') {
     const h = F.sshHost.value.trim().replace(/^ssh:\/\//, '');
@@ -721,6 +875,14 @@ async function openJob(name) {
   F.name.value = j.name || ''; F.timezone.value = j.timezone || ''; F.command.value = j.command || '';
   F.on_missed.value = j.on_missed || 'run-once'; F.notify.value = j.notify || '';
   setTimeoutSel(j.timeout || ''); setPauseSel(j.pause_after || 0);
+  selectOpt(F.retries, String(j.retries || 0), (j.retries || 0) + ' times');
+  selectOpt(F.retry_delay, j.retry_delay === '30s' ? '' : j.retry_delay || '');
+  const e = j.expect; F.useExpect.checked = !!e; $('expectBox').hidden = !e;
+  setELook(!e || e.path && e.path !== '@status' ? 'json' : e.path === '@status' ? 'status' : 'body');
+  F.epath.value = e && e.path !== '@status' ? e.path || '' : ''; F.eop.value = e ? e.op : 'equals'; F.evalue.value = e ? e.value || '' : ''; syncEOp();
+  keepAfter = j.after || []; renderAfter(keepAfter);
+  api('/api/secrets').then(r => $('hdrVals').replaceChildren(...hdrValsBase.map(o => o.cloneNode()),
+    ...r.secrets.filter(x => !x.missing).flatMap(x => [el('option', {value: 'Bearer {{secret.' + x.name + '}}'}), el('option', {value: '{{secret.' + x.name + '}}'})]))).catch(() => {});
   const t = j.target || 'local';
   if (t.startsWith('ssh://')) {
     const u = new URL(t.replace(/^ssh:/, 'http:'));
@@ -729,14 +891,15 @@ async function openJob(name) {
     F.url.value = t; F.method.value = j.method || 'GET'; F.body.value = j.body || '';
     Object.entries(j.headers || {}).forEach(([k, v]) => addRow('jHeaders', k, v)); setKind('http');
   } else setKind('local');
-  if (j.rules && j.rules.length) {
+  if (keepAfter.length && !j.schedule && !(j.rules || []).length) { keepAfter = []; setMode('after'); }
+  else if (j.rules && j.rules.length) {
     j.rules.forEach(addRule);
     keepCron = j.schedule || '';
     $('keepCron').hidden = !keepCron; $('keepCron').textContent = 'Also runs on the cron expression ' + keepCron + ' (kept as is).';
     setMode('rules');
   } else { F.schedule.value = j.schedule || ''; syncPreset(); $('keepCron').hidden = true; setMode('cron'); }
   loadCheck(j.when);
-  if (j.timeout || j.notify || j.pause_after || j.on_missed === 'skip') fj.querySelector('details').open = true;
+  if (j.timeout || j.notify || j.pause_after || j.retries || j.on_missed === 'skip') fj.querySelector('details').open = true;
   preview(); $('dJob').showModal(); F.name.focus();
 }
 
@@ -747,6 +910,9 @@ fj.addEventListener('change', e => {
   if (n === 'ckind') setCKind(e.target.value);
   if (n === 'look') setLook(e.target.value);
   if (n === 'op') syncOp();
+  if (n === 'eop') syncEOp();
+  if (n === 'elook') setELook(e.target.value);
+  if (n === 'useExpect') $('expectBox').hidden = !e.target.checked;
   if (n === 'useCheck') { $('checkBox').hidden = !e.target.checked; $('varHint').hidden = !e.target.checked; }
   if (n === 'preset') { if (e.target.value) F.schedule.value = e.target.value; else F.schedule.focus(); }
   if (e.target.closest('[data-s], .rule') || ['preset', 'smode', 'timezone'].includes(n)) preview();
@@ -755,6 +921,7 @@ fj.addEventListener('input', e => {
   if (e.target.name === 'schedule') syncPreset();
   if (e.target.closest('.rule') || ['schedule', 'timezone', 'command'].includes(e.target.name)) preview();
 });
+const hdrValsBase = [...$('hdrVals').children];
 fj.querySelectorAll('[data-addhdr]').forEach(b => b.onclick = () => addRow(b.dataset.addhdr).focus());
 $('addVar').onclick = () => addVarRow().focus();
 $('addRule').onclick = () => { addRule({days: 'weekends', every: '3h'}); preview(); };
@@ -770,7 +937,10 @@ fj.onsubmit = async e => {
   try { body = jobBody(); } catch (err) { $('jErr').textContent = err; return; }
   if (!body.name) return $('jErr').textContent = 'Give the job a name.';
   $('jSave').disabled = true;
-  try { await api('/api/jobs/' + encodeURIComponent(editing || body.name), 'PUT', body); $('dJob').close(); refresh(); }
+  try {
+    const r = await api('/api/jobs/' + encodeURIComponent(editing || body.name), 'PUT', body); $('dJob').close(); refresh();
+    if (r.secrets && r.secrets.length) notice('Saved. The token you typed is now the secret ' + r.secrets.join(', ') + '.');
+  }
   catch (err) { showErr(err, 'jErr'); }
   finally { $('jSave').disabled = false; }
 };
@@ -812,9 +982,14 @@ fi.onsubmit = async e => {
 const fs = $('fSettings'), FS = fs.elements;
 async function openSettings() {
   fs.reset(); $('sErr').textContent = ''; $('sTestOut').textContent = '';
-  $('uOut').textContent = '';
+  $('uOut').textContent = ''; $('secOut').textContent = ''; $('exOut').textContent = '';
+  $('sTitle').textContent = machine ? 'Settings: ' + machine : 'Settings';
+  $('tnBox').hidden = !!machine; // a machine's tailnet is managed on the machine itself
+  if (!machine) loadTailnet();
+  loadSecrets();
   try {
     const s = await api('/api/settings'); FS.notify.value = s.notify || ''; FS.check_updates.checked = s.check_updates;
+    FS.status_page.checked = s.status_page; showStatusLinks();
     setHDays(s.history_days); setHMB(s.history_mb); $('hOut').textContent = ''; showUsage();
     $('sInfo').textContent = 'Config file: ' + s.config; loadUpdate(false);
   } catch (e) { showErr(e, 'sErr'); }
@@ -824,7 +999,7 @@ const setHDays = bindCustom(FS.hdays, FS.hdaysC), setHMB = bindCustom(FS.hmb, FS
 function saveSettings() {
   const num = (sel, input) => { const v = customVal(sel, input); const n = parseInt(v, 10); if (sel.value === 'custom' && !(n > 0)) throw new Error('Enter a number above 0 for the history limit.'); return n || 0; };
   return api('/api/settings', 'PUT', {notify: FS.notify.value.trim(), check_updates: FS.check_updates.checked,
-    history_days: num(FS.hdays, FS.hdaysC), history_mb: num(FS.hmb, FS.hmbC)});
+    history_days: num(FS.hdays, FS.hdaysC), history_mb: num(FS.hmb, FS.hmbC), status_page: FS.status_page.checked});
 }
 async function showUsage(u) {
   try {
@@ -846,6 +1021,83 @@ $('sTest').onclick = async () => {
 fs.onsubmit = async e => {
   e.preventDefault();
   try { await saveSettings(); $('dSettings').close(); } catch (e) { showErr(e, 'sErr'); }
+};
+
+function showStatusLinks() {
+  const box = $('spLinks');
+  if (!FS.status_page.checked || machine) { box.replaceChildren(machine && FS.status_page.checked ? 'Open it at http://' + machine + '/status from any of your tailnet devices.' : ''); return; }
+  const u = location.origin + '/status';
+  box.replaceChildren('Page: ', el('a', {href: u, target: '_blank', rel: 'noopener', textContent: u}), el('br'), 'Badge for a job: ', el('code', {textContent: location.origin + '/badge/JOB.svg'}), ' (saved settings apply).');
+}
+FS.status_page.onchange = showStatusLinks;
+
+// secrets
+async function loadSecrets() {
+  try {
+    const r = await api('/api/secrets');
+    $('secStore').textContent = r.store;
+    $('secList').replaceChildren(...(r.secrets.length ? r.secrets.map(x => el('div', {className: 'srow'},
+      el('div', {}, el('code', {textContent: x.name}), ' ', x.missing ? el('span', {className: 'sb s-failed', textContent: 'not set'}) : '',
+        el('div', {className: 'hint', textContent: x.used_by && x.used_by.length ? 'Used by ' + x.used_by.join(', ') : 'Not used by any job'})),
+      el('button', {type: 'button', textContent: x.missing ? 'Set' : 'Change', onclick: () => { $('secName').value = x.name; $('secVal').value = ''; $('secVal').focus(); }}),
+      x.missing ? el('span') : el('button', {type: 'button', className: 'danger', textContent: 'Delete', onclick: async () => {
+        if (!confirm('Delete the secret ' + x.name + '?' + (x.used_by && x.used_by.length ? ' ' + x.used_by.join(', ') + ' will fail until it is set again.' : ''))) return;
+        try { await api('/api/secrets/' + encodeURIComponent(x.name), 'DELETE'); loadSecrets(); } catch (e) { showErr(e, 'sErr'); }
+      }}))) : [el('p', {className: 'hint', style: 'margin:0', textContent: 'No secrets yet.'})]));
+  } catch (e) { showErr(e, 'sErr'); }
+}
+$('secAdd').onclick = async () => {
+  const n = $('secName').value.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+  if (!n || !$('secVal').value) { $('secOut').textContent = 'Enter a name and a value.'; return; }
+  try { await api('/api/secrets/' + encodeURIComponent(n), 'PUT', {value: $('secVal').value}); $('secName').value = $('secVal').value = ''; $('secOut').textContent = 'Saved ' + n + '. Use it as {{secret.' + n + '}}.'; loadSecrets(); }
+  catch (e) { $('secOut').textContent = ''; showErr(e, 'sErr'); }
+};
+$('secLift').onclick = async () => {
+  try { const r = await api('/api/secrets/lift', 'POST'); $('secOut').textContent = r.secrets.length ? 'Moved into ' + r.secrets.join(', ') + '.' : 'No tokens written straight into jobs.'; loadSecrets(); }
+  catch (e) { showErr(e, 'sErr'); }
+};
+
+// export
+$('bExport').onclick = async () => {
+  try {
+    const r = await api('/api/export');
+    const a = el('a', {href: URL.createObjectURL(new Blob([r.text], {type: 'application/toml'})), download: (machine || 'cronhop') + '-jobs.toml'});
+    document.body.append(a); a.click(); a.remove();
+    $('exOut').textContent = (r.notes || []).length ? r.notes.join('; ') + '.' : 'Downloaded.';
+  } catch (e) { showErr(e, 'sErr'); }
+};
+
+// tailnet (this machine only)
+let tnTimer;
+async function loadTailnet(keepInputs) {
+  let r;
+  try { r = await api('/api/tailnet', 'GET', undefined, ''); } catch (e) { $('tnState').textContent = e.message; return; }
+  const i = r.info;
+  if (!keepInputs) { FS.tnOn.checked = i.enabled; FS.tnName.value = r.name || r.default_name; FS.tnAllow.value = (r.allow || []).join(', '); FS.tnKey.value = ''; FS.tnKey.placeholder = r.has_key ? 'saved (enter a new one to replace it)' : 'tskey-auth-…'; }
+  const st = $('tnState');
+  const stale = i.enabled && (!i.updated || Date.now() - new Date(i.updated) > 120000);
+  if (!i.enabled) st.replaceChildren('Off.');
+  else if (stale || i.state === 'off' || !i.state) st.replaceChildren('Waiting for the cronhop service to join… (it runs in the process that schedules jobs)');
+  else if (i.state === 'starting') st.replaceChildren('Joining…');
+  else if (i.state === 'needs-login') st.replaceChildren('Sign in to add this machine to your tailnet: ',
+    /^https:\/\//.test(i.auth_url || '') ? el('a', {href: i.auth_url, target: '_blank', rel: 'noopener', textContent: 'Sign in with Tailscale'}) : 'waiting for the sign-in link…');
+  else if (i.state === 'running') st.replaceChildren(el('span', {className: 'sb s-ok', textContent: 'Connected'}), ' as ' + i.name + ' (' + (i.dns || i.ip) + '). ' + peers.length + ' other machine' + (peers.length === 1 ? '' : 's') + ' found.');
+  else st.replaceChildren(el('span', {className: 'sb s-failed', textContent: 'Problem'}), ' ' + (i.error || i.state));
+  $('tnOut').hidden = !(i.enabled && (i.state === 'running' || i.state === 'needs-login'));
+  clearTimeout(tnTimer);
+  if ($('dSettings').open && i.enabled && i.state !== 'running') tnTimer = setTimeout(() => loadTailnet(true), 2500);
+}
+$('dSettings').addEventListener('close', () => clearTimeout(tnTimer));
+$('tnSave').onclick = async () => {
+  try {
+    await api('/api/tailnet', 'PUT', {enabled: FS.tnOn.checked, name: FS.tnName.value.trim(), auth_key: FS.tnKey.value.trim(),
+      allow: FS.tnAllow.value.split(',').map(x => x.trim()).filter(Boolean)}, '');
+    $('tnState').textContent = 'Applying…'; setTimeout(() => { loadTailnet(); loadFleet(); }, 1500);
+  } catch (e) { showErr(e, 'sErr'); }
+};
+$('tnOut').onclick = async () => {
+  if (!confirm('Sign this machine out of the tailnet? Other machines stop seeing it. You can join again later.')) return;
+  try { await api('/api/tailnet/logout', 'POST', undefined, ''); loadTailnet(); loadFleet(); } catch (e) { showErr(e, 'sErr'); }
 };
 
 // --- updates ---
@@ -886,7 +1138,9 @@ $('go').onclick = () => { token = $('tok').value.trim(); localStorage.setItem('c
 $('tok').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
 $('back').onclick = closeDetail;
 $('dmore').onclick = loadMore;
-if (token) { localStorage.setItem('cronhop-token', token); start(); } else showLogin();
+// Opened over the tailnet (http://cronhop-host/): Tailscale identity signs you in, no token needed.
+const viaTailnet = !/^(localhost|127\.|\[::1\])/.test(location.hostname) && /^cronhop-|^100\.|\.ts\.net$/.test(location.hostname);
+if (token || viaTailnet) { if (token) localStorage.setItem('cronhop-token', token); start(); } else showLogin();
 </script>
 </body>
 </html>

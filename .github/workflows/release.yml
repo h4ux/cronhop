@@ -34,15 +34,57 @@ jobs:
         with:
           name: cronhop_${{ matrix.goos }}_${{ matrix.goarch }}
           path: '*.tar.gz'
-  release:
+  macapp:
     needs: build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cronhop_darwin_*
+          merge-multiple: true
+      - name: Import the signing certificate (only if the repository has one)
+        env:
+          CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: |
+          [ -n "$CERT_P12" ] || { echo "no certificate: the app is signed ad hoc"; exit 0; }
+          kc=$RUNNER_TEMP/build.keychain; pw=$(uuidgen)
+          security create-keychain -p "$pw" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$pw" "$kc"
+          echo "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$kc"
+          security list-keychains -d user -s "$kc"
+          id=$(security find-identity -v -p codesigning "$kc" | awk -F'"' '/Developer ID Application/ { print $2; exit }')
+          echo "MACOS_SIGN_IDENTITY=$id" >> "$GITHUB_ENV"
+          if [ -n "$NOTARY_APPLE_ID" ]; then
+            xcrun notarytool store-credentials cronhop --apple-id "$NOTARY_APPLE_ID" --team-id "$NOTARY_TEAM_ID" --password "$NOTARY_PASSWORD" --keychain "$kc"
+            echo "NOTARY_PROFILE=cronhop" >> "$GITHUB_ENV"
+          fi
+      - name: Build Cronhop.app
+        run: |
+          mkdir arm amd
+          tar -xzf cronhop_darwin_arm64.tar.gz -C arm
+          tar -xzf cronhop_darwin_amd64.tar.gz -C amd
+          packaging/macapp.sh arm/cronhop amd/cronhop "$GITHUB_REF_NAME" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cronhop_macapp
+          path: Cronhop_darwin_universal.zip
+  release:
+    needs: [build, macapp]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
-      - run: sha256sum *.tar.gz > checksums.txt
+      - run: sha256sum *.tar.gz *.zip > checksums.txt
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" *.tar.gz checksums.txt --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" *.tar.gz *.zip checksums.txt --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

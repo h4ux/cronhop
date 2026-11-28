@@ -126,11 +126,15 @@ func jobName(cmd string, taken map[string]bool) string {
 // Crontab jobs run on target; jobs from a cronhop file keep their own targets.
 func parseImport(data []byte, target string, taken map[string]bool) (jobs []*Job, warnings []string) {
 	var file struct {
-		Notify       string `toml:"notify"`
-		CheckUpdates *bool  `toml:"check_updates"`
-		HistoryDays  *int   `toml:"history_days"`
-		HistoryMB    *int   `toml:"history_mb"`
-		Job          []*Job `toml:"job"`
+		Notify       string   `toml:"notify"`
+		CheckUpdates *bool    `toml:"check_updates"`
+		HistoryDays  *int     `toml:"history_days"`
+		HistoryMB    *int     `toml:"history_mb"`
+		StatusPage   bool     `toml:"status_page"`
+		Tailnet      bool     `toml:"tailnet"`
+		TailnetName  string   `toml:"tailnet_name"`
+		TailnetAllow []string `toml:"tailnet_allow"`
+		Job          []*Job   `toml:"job"`
 	}
 	md, err := toml.Decode(string(data), &file)
 	if err != nil || len(file.Job) == 0 {
@@ -139,8 +143,9 @@ func parseImport(data []byte, target string, taken map[string]bool) (jobs []*Job
 	if u := md.Undecoded(); len(u) > 0 {
 		return nil, []string{fmt.Sprintf("unknown keys in the file: %v", u)}
 	}
-	if file.Notify != "" || file.CheckUpdates != nil || file.HistoryDays != nil || file.HistoryMB != nil {
-		warnings = append(warnings, "top-level settings in the file (notify, check_updates, history limits) were not imported; set them in Settings")
+	if file.Notify != "" || file.CheckUpdates != nil || file.HistoryDays != nil || file.HistoryMB != nil ||
+		file.StatusPage || file.Tailnet || file.TailnetName != "" || len(file.TailnetAllow) > 0 {
+		warnings = append(warnings, "top-level settings in the file (alerts, updates, history, tailnet) were not imported; set them in Settings")
 	}
 	for _, j := range file.Job {
 		j.notifyOwn = j.Notify
@@ -188,6 +193,13 @@ func importCmd(path, src, target string) error {
 		}
 		for _, j := range jobs {
 			j.Paused = j.Paused || untrusted
+		}
+		lifted, err := liftSecrets(jobs, true) // credentials in the file go to the secret store, not the config
+		for _, n := range lifted {
+			fmt.Fprintf(os.Stderr, "a credential in the file was saved as the secret %s\n", n)
+		}
+		if err != nil {
+			return nil, err
 		}
 		return append(existing, jobs...), nil
 	})

@@ -38,27 +38,77 @@ type Run struct {
 	Log     string    `json:"log"`
 }
 
-// runFlow runs the job's check step (if any) and then the job, with the check's values filled in.
-func runFlow(ctx context.Context, j *Job, w io.Writer, r *Run) error {
-	if j.When == nil {
-		return execute(ctx, j, w)
-	}
-	res, err := runCheck(ctx, j)
+// runFlow fills in secrets, runs the job's check step (if any) and then the job, with the check's values filled in.
+func runFlow(ctx context.Context, j *Job, w io.Writer, r *Run) (err error) {
+	j, used, err := j.withSecrets()
+	w = redacting(w, used)
+	defer func() { // the error is shown in history and alerts, so it mustn't carry a secret either
+		if err != nil && len(used) > 0 {
+			var b strings.Builder
+			redacting(&b, used).Write([]byte(err.Error()))
+			err = errors.New(b.String())
+		}
+	}()
 	if err != nil {
-		fmt.Fprintf(w, "check failed: %v\n", err)
+		fmt.Fprintln(w, err)
 		return err
 	}
-	fmt.Fprintf(w, "check: %s → %s\n", j.When.describe(), res.Why)
+	if j.When != nil {
+		res, err := runCheck(ctx, j)
+		if err != nil {
+			fmt.Fprintf(w, "check failed: %v\n", err)
+			return err
+		}
+		fmt.Fprintf(w, "check: %s → %s\n", j.When.describe(), res.Why)
+		if !res.Met {
+			fmt.Fprintln(w, "condition not met, job skipped")
+			r.Skipped = true
+			return nil
+		}
+		for k, v := range res.Vars {
+			fmt.Fprintf(w, "  {{%s}} = %s\n", k, truncate(v, 200))
+		}
+		fmt.Fprintln(w, "---")
+		j = j.withVars(res.Vars)
+	}
+	delay := j.RetryDelay
+	if delay <= 0 {
+		delay = 30 * time.Second
+	}
+	for n := 1; ; n++ {
+		err := runOnce(ctx, j, w)
+		if err == nil || n > j.Retries || ctx.Err() != nil {
+			return err
+		}
+		fmt.Fprintf(w, "\n--- attempt %d of %d failed (%v); trying again in %s\n", n, j.Retries+1, err, delay)
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(delay):
+		}
+		delay = min(delay*2, time.Hour)
+	}
+}
+
+// runOnce runs the job and applies its success check, if it has one.
+func runOnce(ctx context.Context, j *Job, w io.Writer) error {
+	if j.Expect == nil {
+		return execute(ctx, j, w)
+	}
+	var out bytes.Buffer
+	status, err := executeOut(ctx, j, w, &out)
+	if err != nil {
+		return err
+	}
+	res := &checkResult{Status: status, Vars: map[string]string{}}
+	if err := j.Expect.w.evaluate(out.Bytes(), res); err != nil {
+		return errors.New(strings.Replace(err.Error(), "check:", "success check:", 1))
+	}
+	fmt.Fprintf(w, "\nsuccess check: %s → %s\n", j.Expect.describe(), res.Why)
 	if !res.Met {
-		fmt.Fprintln(w, "condition not met, job skipped")
-		r.Skipped = true
-		return nil
+		return fmt.Errorf("success check failed: %s", res.Why)
 	}
-	for k, v := range res.Vars {
-		fmt.Fprintf(w, "  {{%s}} = %s\n", k, truncate(v, 200))
-	}
-	fmt.Fprintln(w, "---")
-	return execute(ctx, j.withVars(res.Vars), w)
+	return nil
 }
 
 // runJob executes a job, saves its output to a log file and records the run.

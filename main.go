@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
@@ -41,6 +42,13 @@ Usage:
   cronhop logs <job>              print the latest run's output
   cronhop import [--target T] <file|url|ssh://host|->
                                   import crontab lines (e.g. curl -s URL | cronhop import -)
+  cronhop export [file]           write your jobs to share or back up (credentials left out)
+  cronhop secret [list|set NAME|rm NAME|lift]
+                                  secrets for {{secret.NAME}} in jobs (macOS Keychain, or a private file);
+                                  lift moves tokens typed into job headers into secrets
+  cronhop system                  list the machine's own cron jobs (crontab, /etc/cron.d...)
+  cronhop tailnet [status|up [--authkey]|down]
+                                  join your Tailscale network to manage every machine's cronhop from one dashboard
   cronhop edit                    open the config in $EDITOR
   cronhop version
 
@@ -48,10 +56,18 @@ Config: $CRONHOP_CONFIG or ~/.config/cronhop/jobs.toml
 `
 
 func main() {
+	if len(os.Args) == 2 && strings.HasPrefix(os.Args[1], "-psn_") { // older macOS adds this when Finder opens an app
+		os.Args = os.Args[:1]
+	}
 	if len(os.Args) < 2 {
 		if openDashboard("") == nil { // plain `cronhop` opens the dashboard when it's running
 			return
 		}
+		if inAppBundle() { // Cronhop.app opened from Finder or Spotlight: be the menu bar app
+			os.Args = append(os.Args, "tray")
+		}
+	}
+	if len(os.Args) < 2 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
@@ -205,9 +221,22 @@ func dispatch(cmd string, args []string) error {
 		return importCmd(path, fs.Arg(0), *target)
 	case "edit":
 		return editCmd(path)
+	case "export":
+		return exportCmd(path, args)
+	case "secret", "secrets":
+		return secretCmd(path, args)
+	case "system":
+		return systemCmd()
+	case "tailnet":
+		return tailnetCmd(ctx, path, args)
 	case "version":
 		fmt.Println("cronhop", version)
 		return nil
+	case "_iconset": // used by the release build to make Cronhop.app's icon
+		if len(args) != 1 {
+			return errors.New("usage: cronhop _iconset DIR.iconset")
+		}
+		return writeIconset(args[0])
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		return nil

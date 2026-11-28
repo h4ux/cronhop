@@ -72,6 +72,20 @@ Short records of decisions and why. Add new entries at the bottom.
 
 **D-035 History limits: days and size.** Instead of 50 outputs per job (2 days for an hourly job), history is kept 30 days and up to 200 MB by default, both settable and 0 = no limit. The scheduling process applies them hourly: runs older than the limit go, with their outputs; over the size limit, the oldest outputs go first, then the oldest runs.
 
+**D-036 Secrets are placeholders, filled in at run time.** `{{secret.NAME}}` keeps credentials out of the config, the dashboard and exports. macOS: the login Keychain through `/usr/bin/security` (the value goes in hex on stdin, so it never shows in a process list, and no cgo). Linux: a 0600 file in the state directory; the environment (`CRONHOP_SECRET_NAME`) wins, for containers. Secrets are filled in before check variables, so a remote value can't smuggle in `{{secret.X}}`. Output and errors are redacted. Credentials typed into sensitive headers move to the store on save and import, named after the site (`EXAMPLE_COM_TOKEN`), and the same value reuses its secret.
+
+**D-037 Success checks reuse the check's conditions.** `[job.expect]` tests the job's own result (HTTP body or command stdout, up to 1 MB) with the same fields and operators as a check, so there's one condition language. Retries (`retries`, `retry_delay`, doubling, capped at an hour) wrap the run and its success check, not the check step.
+
+**D-038 Chains are "after", not a workflow.** `after = ["a"]` runs a job each time `a` succeeds (not when skipped). A job may have only `after`. Unknown names and loops are config errors. Only the scheduling, tray and dashboard processes start chained runs; `cronhop run` runs just the one job.
+
+**D-039 System cron is shown, not managed.** cronhop reads the user crontab, `/etc/crontab`, `/etc/cron.d` and the `cron.*` folders and shows them, read-only and marked as the system's. Moving a job from your own crontab comments its line out (`# moved to cronhop`), so it never runs twice; entries cronhop can't edit (root's files) are copied paused. systemd timers and launchd jobs aren't listed.
+
+**D-040 Many machines over Tailscale (tsnet), not SSH.** Each cronhop joins the tailnet as its own device and serves the same API there; the local dashboard lists `cronhop-*` peers and proxies calls to them. Who may connect is Tailscale identity (WhoIs): the node's owner, plus logins and tags in `tailnet_allow`; tagged nodes have no owner, so they need the list. Requests over the tailnet must name the node as Host (no DNS rebinding) and carry a custom header (no cross-site forms). Proxying stops at one hop, and peers can't change another machine's tailnet settings. The cost: the binary grows from about 8 MB to about 21 MB.
+
+**D-041 Public status only when asked.** `/status`, `/status.json` and `/badge/<job>.svg` need no token, so they're off by default and show only names, results and uptime.
+
+**D-042 A Mac app without a paid developer account.** Releases include a universal `Cronhop.app` (lipo of the two cgo builds, `LSUIElement`, the Grid icon drawn by the binary itself), signed ad hoc. The `cronhop-app` cask clears the quarantine flag after install, which Gatekeeper would otherwise block. The release workflow signs and notarizes for real when the repository has a Developer ID certificate. Opened from Finder with no arguments, the app runs the tray, or opens the dashboard if cronhop is already running. "Open at login" writes the same launchd agent as `cronhop install`, and is hidden when `brew services` already starts cronhop.
+
 ## Not doing (yet)
 
-Web UI, settings window, editing remote crontabs, multi-user, secret storage, `@reboot`, status pages and badges, email alerts (use a webhook-to-email service).
+Settings window, multi-user, `@reboot`, systemd timers and launchd jobs in the system list, email alerts (use a webhook-to-email service).

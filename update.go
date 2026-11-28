@@ -129,6 +129,9 @@ func howToUpdate() string {
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = real
 	}
+	if strings.Contains(exe, ".app/Contents/MacOS/") {
+		return "brew upgrade --cask cronhop-app (or download Cronhop.app from the release page)"
+	}
 	if strings.Contains(exe, "/Cellar/") || strings.Contains(exe, "/homebrew/") || strings.Contains(exe, "/linuxbrew/") {
 		return "brew upgrade cronhop"
 	}

@@ -8,7 +8,11 @@ Fast, light cron for your machine **and** your servers. One small Go binary, for
 - **Import** existing crontabs from a file, a URL, a pipe, or a server's `crontab -l`.
 - Handles sleep: a run missed while your laptop slept is done once on wake, or skipped (`on_missed`).
 - Alerts on failure and recovery: desktop notification plus Slack, Discord, Telegram or any webhook.
-- History and logs as plain files you can grep.
+- History and logs as plain files you can grep, with uptime per job.
+- **Secrets** in the macOS Keychain (or a private file), used as `{{secret.NAME}}`, never shown in the config or logs.
+- **Success checks** on a job's result (e.g. JSON `ok` equals `true`), **retries** with backoff, and **chains** (run B after A succeeds).
+- Shows the machine's **own cron jobs** (crontab, `/etc/cron.d`, `cron.daily`...), marked as managed by the system, and moves them over in one click.
+- **All your machines in one dashboard** over your [Tailscale](https://tailscale.com) network, with no ports opened.
 - Three ways to use it: a **menu bar app** (macOS, Linux desktops), a **web UI**, and a **CLI**.
 
 ## Install
@@ -19,6 +23,16 @@ Fast, light cron for your machine **and** your servers. One small Go binary, for
 brew install h4ux/cronhop/cronhop
 brew services start cronhop     # keep it running: menu bar app on macOS, scheduler on Linux
 ```
+
+### Mac app
+
+`Cronhop.app` shows up in Applications, Spotlight and System Settings → Menu Bar, and has an "Open at login" switch in its menu. It includes the `cronhop` command.
+
+```sh
+brew install --cask h4ux/cronhop/cronhop-app
+```
+
+Use either the app or the formula above, not both. Or download `Cronhop_darwin_universal.zip` from the [latest release](https://github.com/h4ux/cronhop/releases/latest). The app is signed ad hoc, not notarized, so a downloaded copy needs `xattr -dr com.apple.quarantine Cronhop.app` once (the cask does that for you).
 
 ### Install script
 
@@ -172,6 +186,70 @@ version = "build.version"   # {{version}} in the job; {{value}} and {{status}} a
 - If the check itself can't run (network error, timeout), the run fails and alerts.
 - Variables are shell-quoted in commands and URL-escaped in URLs, so a hostile value can't inject commands.
 - In the dashboard, **Test the check** runs only the check. It shows whether the job would run, every variable's value, the exact command it would run, and the JSON fields it found to pick from.
+
+### Secrets
+
+Keep tokens and passwords out of `jobs.toml`: write `{{secret.NAME}}` wherever a job needs one (command, URL, headers, body, check), and cronhop fills it in only when the job runs.
+
+```sh
+cronhop secret set API_TOKEN      # asks for the value (or reads stdin)
+cronhop secret list
+```
+
+```toml
+[job.headers]
+Authorization = "Bearer {{secret.API_TOKEN}}"
+```
+
+- On macOS values are kept in your login Keychain; on Linux in `~/.local/state/cronhop/secrets.json` (readable only by you). `CRONHOP_SECRET_<NAME>` in the environment overrides both, for containers and CI.
+- Secret values are hidden as `[secret]` in run output and errors.
+- A token typed straight into a job's header (`Authorization`, `Cookie`, `X-API-Key`...) in the dashboard, or in an imported file, is moved into a secret automatically. `cronhop secret lift` does the same for jobs written by hand.
+- Manage them in Settings → Secrets: set, change, delete, and see which jobs use each one. Values are never shown again.
+
+### Success checks, retries and chains
+
+```toml
+[[job]]
+name     = "sync"
+schedule = "@hourly"
+target   = "https://api.example.com/sync"
+retries     = 3      # try again after 30s, then 1m, then 2m
+retry_delay = "30s"
+
+  [job.expect]       # 200 isn't enough: the body must say ok
+  path  = "ok"       # a JSON field, "" for the whole output, or "@status"
+  op    = "equals"   # same conditions as a check
+  value = "true"
+
+[[job]]
+name    = "reindex"
+after   = ["sync"]   # runs each time sync succeeds; no schedule of its own needed
+command = "/opt/reindex.sh"
+```
+
+A failed success check fails the run (and alerts, and counts against uptime) like any other failure.
+
+### System cron jobs
+
+The dashboard lists the jobs the machine's own cron runs (your crontab, `/etc/crontab`, `/etc/cron.d/*`, and on Linux `/etc/cron.hourly|daily|weekly|monthly`), marked **managed by the system**, with their next run. **Move to cronhop** takes a job from your crontab: it becomes a cronhop job and its crontab line is commented out. Other entries can be copied (paused, since the system still runs the original). From a terminal: `cronhop system`.
+
+### All your machines: the tailnet
+
+Run cronhop on your Mac and your servers, turn on **Settings → Tailnet** (or `cronhop tailnet up`) on each, and the dashboard on any of them shows every machine: pick one at the top to see and manage its jobs, history, secrets and settings.
+
+- Each cronhop joins your [Tailscale](https://tailscale.com) network as its own device (`cronhop-<hostname>`), using Tailscale's Go library inside cronhop. The machine doesn't need the Tailscale app, and no ports are opened.
+- Sign in with the link the dashboard (or `cronhop tailnet up`) shows. On a server without a browser: `cronhop tailnet up --authkey` and paste an [auth key](https://login.tailscale.com/admin/settings/keys).
+- Only the account that signed a machine in can manage it. To let in other people or tagged devices, list them: `tailnet_allow = ["friend@example.com", "tag:ops"]`.
+- From any of your tailnet devices you can also open a machine's dashboard directly at `http://cronhop-<hostname>/`.
+- It runs in the process that schedules jobs (the menu bar app or the service). `cronhop tailnet status` shows where it stands; `cronhop tailnet down` turns it off.
+
+### Status page and badges
+
+Turn on Settings → Status page (or `status_page = true`) for a read-only page at `/status` (plus `/status.json`) and a badge per job at `/badge/<job>.svg`. They show only job names and results, never commands, targets or output, and need no token, so anyone who can reach the address can see them.
+
+### Export
+
+`cronhop export jobs.toml` (or Settings → Export) writes your jobs as a file to back up or share. Credentials become `{{secret.NAME}}`, passwords in URLs become `REPLACE_ME`, and alert webhooks are left out. Import it anywhere with `cronhop import`.
 
 ### Alerts
 

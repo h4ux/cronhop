@@ -36,6 +36,11 @@ type Job struct {
 	Rules []*Rule `toml:"rule"` // smart schedules, in addition to (or instead of) schedule
 	When  *When   `toml:"when"` // check step: run only if its condition holds
 
+	Expect     *Expect       `toml:"expect"`      // success check on the job's own result
+	Retries    int           `toml:"retries"`     // retry a failed run this many times
+	RetryDelay time.Duration `toml:"retry_delay"` // before the first retry (default 30s), doubling each time
+	After      []string      `toml:"after"`       // also run when one of these jobs succeeds
+
 	sched     cron.Schedule
 	notifyOwn string // notify as written for this job, before the top-level default; what gets saved
 }
@@ -47,11 +52,15 @@ var (
 
 func loadConfig(path string) ([]*Job, error) {
 	var c struct {
-		Notify       string `toml:"notify"`
-		CheckUpdates *bool  `toml:"check_updates"` // these are read by readGlobals; listed so they aren't unknown keys
-		HistoryDays  *int   `toml:"history_days"`
-		HistoryMB    *int   `toml:"history_mb"`
-		Job          []*Job `toml:"job"`
+		Notify       string   `toml:"notify"`
+		CheckUpdates *bool    `toml:"check_updates"` // these are read by readGlobals; listed so they aren't unknown keys
+		HistoryDays  *int     `toml:"history_days"`
+		HistoryMB    *int     `toml:"history_mb"`
+		StatusPage   bool     `toml:"status_page"`
+		Tailnet      bool     `toml:"tailnet"`
+		TailnetName  string   `toml:"tailnet_name"`
+		TailnetAllow []string `toml:"tailnet_allow"`
+		Job          []*Job   `toml:"job"`
 	}
 	md, err := toml.DecodeFile(path, &c)
 	if err != nil {
@@ -77,8 +86,68 @@ func loadConfig(path string) ([]*Job, error) {
 		}
 		seen[j.Name] = true
 	}
-	return c.Job, nil
+	return c.Job, checkChains(c.Job)
 }
+
+// checkChains makes sure every "after" names a job and no chain loops back on itself.
+func checkChains(jobs []*Job) error {
+	byName := map[string]*Job{}
+	for _, j := range jobs {
+		byName[j.Name] = j
+	}
+	state := map[string]int{} // 1 = visiting, 2 = done
+	var visit func(j *Job) error
+	visit = func(j *Job) error {
+		switch state[j.Name] {
+		case 1:
+			return fmt.Errorf("job %q: its \"after\" jobs loop back to it", j.Name)
+		case 2:
+			return nil
+		}
+		state[j.Name] = 1
+		for _, a := range j.After {
+			p, ok := byName[a]
+			if !ok {
+				return fmt.Errorf("job %q: runs after %q, but there's no such job", j.Name, a)
+			}
+			if err := visit(p); err != nil {
+				return err
+			}
+		}
+		state[j.Name] = 2
+		return nil
+	}
+	for _, j := range jobs {
+		if err := visit(j); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Expect is a success check on the job's own result, e.g. the JSON field ok equals true.
+type Expect struct {
+	Path  string `toml:"path,omitempty" json:"path"` // as in a check: "" = whole output, "@status", or a JSON field
+	Op    string `toml:"op" json:"op"`
+	Value string `toml:"value,omitempty" json:"value"`
+
+	w *When
+}
+
+func (e *Expect) validate(loc *time.Location) error {
+	if e.Op == "" {
+		return errors.New("success check: pick a condition")
+	}
+	w := &When{Target: "local", Command: "-", Path: e.Path, Op: e.Op, Value: e.Value}
+	if err := w.validate(); err != nil {
+		return errors.New(strings.Replace(err.Error(), "check:", "success check:", 1))
+	}
+	w.loc = loc
+	e.w = w
+	return nil
+}
+
+func (e *Expect) describe() string { return strings.TrimPrefix(e.w.describe(), "if ") }
 
 func (j *Job) validate() error {
 	if !nameRe.MatchString(j.Name) {
@@ -105,8 +174,8 @@ func (j *Job) validate() error {
 			return fmt.Errorf("schedule: %w", err)
 		}
 		ms.cron = s
-	} else if len(j.Rules) == 0 {
-		return errors.New("add a schedule or at least one rule")
+	} else if len(j.Rules) == 0 && len(j.After) == 0 {
+		return errors.New("add a schedule, a rule, or a job to run after")
 	}
 	for i, r := range j.Rules {
 		if err := r.parse(loc); err != nil {
@@ -120,6 +189,22 @@ func (j *Job) validate() error {
 			return err
 		}
 		j.When.loc = loc
+	}
+	if j.Expect != nil {
+		if err := j.Expect.validate(loc); err != nil {
+			return err
+		}
+	}
+	if j.Retries < 0 || j.Retries > 10 {
+		return errors.New("retries must be between 0 and 10")
+	}
+	if j.RetryDelay < 0 {
+		return errors.New("retry_delay can't be negative")
+	}
+	for _, a := range j.After {
+		if a == j.Name {
+			return errors.New("a job can't run after itself")
+		}
 	}
 	if j.Notify != "" && !isHTTP(j.Notify) {
 		return errors.New("notify must be an http(s) URL")
@@ -143,7 +228,7 @@ func (j *Job) validate() error {
 	}
 	if kind != "http" {
 		// the job's command may be left empty only if every run comes from a rule with its own command
-		needCmd := j.Schedule != ""
+		needCmd := j.Schedule != "" || len(j.After) > 0
 		for _, r := range j.Rules {
 			needCmd = needCmd || r.Command == ""
 		}

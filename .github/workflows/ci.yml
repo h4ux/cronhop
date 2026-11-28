@@ -18,4 +18,23 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test -race ./...
-      - run: sh -n install.sh
+      - run: sh -n install.sh && sh -n packaging/macapp.sh
+  ssh:
+    # A throwaway SSH server on the runner, so SSH jobs and `import ssh://` are tested against a real sshd.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Start sshd with a throwaway key
+        run: |
+          sudo apt-get install -y -qq openssh-server >/dev/null
+          sudo mkdir -p /run/sshd && sudo /usr/sbin/sshd -p 2222
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519
+          cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
+          ssh-keyscan -p 2222 localhost >> ~/.ssh/known_hosts 2>/dev/null
+          ssh -p 2222 -o BatchMode=yes "$USER@localhost" true
+          echo "15 4 * * * echo from-the-server-crontab" | crontab -
+      - run: CRONHOP_SSH_TEST="ssh://$USER@localhost:2222" go test -run TestSSHReal -v ./...

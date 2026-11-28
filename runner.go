@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,6 +15,13 @@ import (
 
 // execute runs a job once, writing its output to out.
 func execute(ctx context.Context, j *Job, out io.Writer) error {
+	_, err := executeOut(ctx, j, out, nil)
+	return err
+}
+
+// executeOut is execute that also keeps the result (HTTP body or command stdout, up to 1 MB) in capture
+// and returns the HTTP status or exit code, for success checks.
+func executeOut(ctx context.Context, j *Job, out io.Writer, capture *bytes.Buffer) (status int, err error) {
 	if j.Timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, j.Timeout)
@@ -20,20 +29,50 @@ func execute(ctx context.Context, j *Job, out io.Writer) error {
 	}
 	kind, err := j.kind()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if kind == "http" {
-		err = runHTTP(ctx, j, out)
+		status, err = runHTTP(ctx, j, out, capture)
 	} else {
-		err = runCmd(ctx, j, kind, out)
+		status, err = runCmdOut(ctx, j, kind, out, capture)
 	}
 	if ctx.Err() == context.DeadlineExceeded {
-		return fmt.Errorf("timed out after %s", j.Timeout)
+		return status, fmt.Errorf("timed out after %s", j.Timeout)
 	}
-	return err
+	return status, err
+}
+
+// limitWriter keeps the first n bytes written to it.
+type limitWriter struct {
+	b *bytes.Buffer
+	n int
+}
+
+func (l limitWriter) Write(p []byte) (int, error) {
+	if room := l.n - l.b.Len(); room > 0 {
+		l.b.Write(p[:min(len(p), room)])
+	}
+	return len(p), nil
+}
+
+func runCmdOut(ctx context.Context, j *Job, kind string, out io.Writer, capture *bytes.Buffer) (int, error) {
+	stdout := out
+	if capture != nil {
+		stdout = io.MultiWriter(out, limitWriter{capture, 1 << 20})
+	}
+	err := runCmdW(ctx, j, kind, stdout, out)
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode(), err
+	}
+	return 0, err
 }
 
 func runCmd(ctx context.Context, j *Job, kind string, out io.Writer) error {
+	return runCmdW(ctx, j, kind, out, out)
+}
+
+func runCmdW(ctx context.Context, j *Job, kind string, stdout, stderr io.Writer) error {
 	var cmd *exec.Cmd
 	if kind == "local" {
 		cmd = exec.CommandContext(ctx, "/bin/sh", "-c", j.Command)
@@ -50,13 +89,13 @@ func runCmd(ctx context.Context, j *Job, kind string, out io.Writer) error {
 		// System ssh so ~/.ssh/config, agent and jump hosts just work; "--" stops option parsing.
 		cmd = exec.CommandContext(ctx, "ssh", append(args, "--", dest, j.Command)...)
 	}
-	cmd.Stdout, cmd.Stderr = out, out
+	cmd.Stdout, cmd.Stderr = stdout, stderr
 	// shortcut: on timeout only the direct child is killed; grandchildren may linger. Use process groups if that bites.
 	cmd.WaitDelay = 5 * time.Second
 	return cmd.Run()
 }
 
-func runHTTP(ctx context.Context, j *Job, out io.Writer) error {
+func runHTTP(ctx context.Context, j *Job, out io.Writer, capture *bytes.Buffer) (int, error) {
 	method := j.Method
 	if method == "" {
 		method = http.MethodGet
@@ -67,7 +106,7 @@ func runHTTP(ctx context.Context, j *Job, out io.Writer) error {
 	}
 	req, err := http.NewRequestWithContext(ctx, method, j.Target, body) // Go sends URL user:pass as basic auth
 	if err != nil {
-		return err
+		return 0, err
 	}
 	req.Header.Set("User-Agent", "cronhop")
 	for k, v := range j.Headers {
@@ -75,13 +114,17 @@ func runHTTP(ctx context.Context, j *Job, out io.Writer) error {
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer resp.Body.Close()
 	fmt.Fprintln(out, resp.Status)
-	io.Copy(out, io.LimitReader(resp.Body, 64<<10))
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("http %s", resp.Status)
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	out.Write(b[:min(len(b), 64<<10)]) // the log gets the first 64 KB; a success check can read up to 1 MB
+	if capture != nil {
+		capture.Write(b)
 	}
-	return nil
+	if resp.StatusCode >= 400 {
+		return resp.StatusCode, fmt.Errorf("http %s", resp.Status)
+	}
+	return resp.StatusCode, nil
 }

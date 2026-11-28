@@ -29,12 +29,29 @@ type jobInput struct {
 	PauseAfter int               `json:"pause_after"`
 	Rules      []*Rule           `json:"rules"`
 	When       *When             `json:"when"`
+	Expect     *Expect           `json:"expect"`
+	Retries    int               `json:"retries"`
+	RetryDelay string            `json:"retry_delay"`
+	After      []string          `json:"after"`
 }
 
 func (in jobInput) job() (*Job, error) {
 	j := &Job{Name: strings.TrimSpace(in.Name), Schedule: strings.TrimSpace(in.Schedule), Timezone: strings.TrimSpace(in.Timezone),
 		Target: strings.TrimSpace(in.Target), Command: in.Command, Method: in.Method, Body: in.Body,
-		OnMissed: in.OnMissed, Notify: strings.TrimSpace(in.Notify), PauseAfter: in.PauseAfter, Rules: in.Rules, When: in.When}
+		OnMissed: in.OnMissed, Notify: strings.TrimSpace(in.Notify), PauseAfter: in.PauseAfter, Rules: in.Rules, When: in.When,
+		Expect: in.Expect, Retries: in.Retries}
+	for _, a := range in.After {
+		if a = strings.TrimSpace(a); a != "" {
+			j.After = append(j.After, a)
+		}
+	}
+	if t := strings.TrimSpace(in.RetryDelay); t != "" {
+		d, err := time.ParseDuration(t)
+		if err != nil || d < 0 {
+			return nil, fmt.Errorf("retry delay: use a duration like 30s or 5m")
+		}
+		j.RetryDelay = d
+	}
 	if len(in.Headers) > 0 {
 		j.Headers = in.Headers
 	}
@@ -56,7 +73,11 @@ func (in jobInput) job() (*Job, error) {
 
 func inputOf(j *Job) jobInput {
 	in := jobInput{Name: j.Name, Schedule: j.Schedule, Timezone: j.Timezone, Target: j.Target, Command: j.Command,
-		Headers: j.Headers, Body: j.Body, OnMissed: j.OnMissed, Notify: j.notifyOwn, PauseAfter: j.PauseAfter, Rules: j.Rules, When: j.When}
+		Headers: j.Headers, Body: j.Body, OnMissed: j.OnMissed, Notify: j.notifyOwn, PauseAfter: j.PauseAfter, Rules: j.Rules, When: j.When,
+		Expect: j.Expect, Retries: j.Retries, After: j.After}
+	if j.RetryDelay > 0 {
+		in.RetryDelay = fmtDuration(j.RetryDelay)
+	}
 	if kind, _ := j.kind(); kind == "http" {
 		in.Method = j.Method
 	}
@@ -84,6 +105,11 @@ type globals struct {
 	CheckUpdates *bool  `toml:"check_updates,omitempty"` // nil = on
 	HistoryDays  *int   `toml:"history_days,omitempty"`  // keep runs this many days; nil = default, 0 = forever
 	HistoryMB    *int   `toml:"history_mb,omitempty"`    // cap history at this size; nil = default, 0 = no cap
+
+	StatusPage   bool     `toml:"status_page,omitempty"`   // serve /status and /badge/<job>.svg without a token
+	Tailnet      bool     `toml:"tailnet,omitempty"`       // join your Tailscale network, to manage this machine from others
+	TailnetName  string   `toml:"tailnet_name,omitempty"`  // device name; default cronhop-<hostname>
+	TailnetAllow []string `toml:"tailnet_allow,omitempty"` // other logins or tag:name allowed in, besides the owner
 }
 
 func readGlobals(path string) globals {
@@ -127,6 +153,27 @@ func updateConfig(path string, f func(g *globals, jobs []*Job) ([]*Job, error)) 
 // saveConfig writes the config atomically and keeps the previous version as jobs.toml.bak.
 // Comments in the file aren't kept: the TOML is regenerated from the jobs.
 func saveConfig(path string, g globals, jobs []*Job) error {
+	b, err := encodeConfig(g, jobs, "# cronhop jobs. Edit here or in the dashboard (`cronhop open`).\n"+
+		"# Saving from the dashboard rewrites this file without comments; the previous version is kept in jobs.toml.bak.\n\n")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	if old, err := os.ReadFile(path); err == nil {
+		if err := os.WriteFile(path+".bak", old, 0o600); err != nil {
+			return err
+		}
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func encodeConfig(g globals, jobs []*Job, header string) ([]byte, error) {
 	type fileJob struct {
 		Name       string            `toml:"name"`
 		Schedule   string            `toml:"schedule,omitempty"`
@@ -141,8 +188,12 @@ func saveConfig(path string, g globals, jobs []*Job) error {
 		Notify     string            `toml:"notify,omitempty"`
 		PauseAfter int               `toml:"pause_after,omitzero"`
 		Paused     bool              `toml:"paused,omitempty"`
+		After      []string          `toml:"after,omitempty"`
+		Retries    int               `toml:"retries,omitzero"`
+		RetryDelay string            `toml:"retry_delay,omitempty"`
 		Rule       []*Rule           `toml:"rule,omitempty"`
 		When       *When             `toml:"when,omitempty"`
+		Expect     *Expect           `toml:"expect,omitempty"`
 	}
 	var doc struct {
 		globals
@@ -158,25 +209,10 @@ func saveConfig(path string, g globals, jobs []*Job) error {
 			in.OnMissed = ""
 		}
 		doc.Job = append(doc.Job, fileJob{in.Name, in.Schedule, in.Timezone, in.Target, in.Command, in.Method, in.Headers,
-			in.Body, in.Timeout, in.OnMissed, in.Notify, in.PauseAfter, j.Paused, in.Rules, in.When})
+			in.Body, in.Timeout, in.OnMissed, in.Notify, in.PauseAfter, j.Paused, in.After, in.Retries, in.RetryDelay, in.Rules, in.When, in.Expect})
 	}
 	var buf bytes.Buffer
-	buf.WriteString("# cronhop jobs. Edit here or in the dashboard (`cronhop open`).\n" +
-		"# Saving from the dashboard rewrites this file without comments; the previous version is kept in jobs.toml.bak.\n\n")
-	if err := toml.NewEncoder(&buf).Encode(doc); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	if old, err := os.ReadFile(path); err == nil {
-		if err := os.WriteFile(path+".bak", old, 0o600); err != nil {
-			return err
-		}
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	buf.WriteString(header)
+	err := toml.NewEncoder(&buf).Encode(doc)
+	return buf.Bytes(), err
 }

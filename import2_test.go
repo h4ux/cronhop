@@ -71,8 +71,12 @@ command = "x"
 		t.Fatalf("after import: %v %d", err, len(jobs))
 	}
 	j := jobs[1]
-	if j.Name != "sync-2" || j.When == nil || j.When.Op != "older_than" || j.Headers["Authorization"] != "Bearer x" ||
-		j.When.Headers["Authorization"] != "Bearer x" || j.Timeout != time.Minute || j.Paused {
+	// the token in the file went to the secret store, not the config
+	if v, _ := getSecret("EXAMPLE_COM_TOKEN"); v != "x" {
+		t.Fatalf("secret %q", v)
+	}
+	if j.Name != "sync-2" || j.When == nil || j.When.Op != "older_than" || j.Headers["Authorization"] != "Bearer {{secret.EXAMPLE_COM_TOKEN}}" ||
+		j.When.Headers["Authorization"] != "Bearer {{secret.EXAMPLE_COM_TOKEN}}" || j.Timeout != time.Minute || j.Paused {
 		t.Fatalf("imported job lost settings: %+v when=%+v", j, j.When)
 	}
 	// crontab lines still work

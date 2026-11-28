@@ -120,18 +120,50 @@ func launchdPlist(args []string, env map[string]string, logPath string) string {
 	return b.String()
 }
 
-func installLaunchd(args []string) error {
+func writeLaunchd(args []string) (logPath string, err error) {
 	p := launchdPath()
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		return err
+		return "", err
 	}
 	if err := os.MkdirAll(stateDir(), 0o700); err != nil {
+		return "", err
+	}
+	logPath = filepath.Join(stateDir(), "cronhop.log")
+	return logPath, os.WriteFile(p, []byte(launchdPlist(args, serviceEnv(), logPath)), 0o644)
+}
+
+// brewService reports whether `brew services` starts cronhop at login (then cronhop's own login item stays off).
+func brewService() bool {
+	_, err := os.Stat(filepath.Join(homeDir(), "Library", "LaunchAgents", "homebrew.mxcl.cronhop.plist"))
+	_, err2 := os.Stat(filepath.Join(homeDir(), "Library", "LaunchAgents", "sh.brew.cronhop.plist"))
+	return err == nil || err2 == nil
+}
+
+func loginItemOn() bool { _, err := os.Stat(launchdPath()); return err == nil }
+
+// setLoginItem turns starting at login on or off from the menu bar. It only writes or removes the agent: the
+// running app is already the one in the menu bar, and booting it out would quit it.
+func setLoginItem(on bool) error {
+	if !on {
+		return os.Remove(launchdPath())
+	}
+	exe, err := os.Executable()
+	if err != nil {
 		return err
 	}
-	logPath := filepath.Join(stateDir(), "cronhop.log")
-	if err := os.WriteFile(p, []byte(launchdPlist(args, serviceEnv(), logPath)), 0o644); err != nil {
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
 		return err
 	}
+	_, err = writeLaunchd([]string{exe, "tray"})
+	return err
+}
+
+func installLaunchd(args []string) error {
+	logPath, err := writeLaunchd(args)
+	if err != nil {
+		return err
+	}
+	p := launchdPath()
 	domain := fmt.Sprintf("gui/%d", os.Getuid())
 	exec.Command("launchctl", "bootout", domain+"/"+launchdLabel).Run() // replace a previous install
 	if out, err := exec.Command("launchctl", "bootstrap", domain, p).CombinedOutput(); err != nil {

@@ -2,10 +2,14 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"math"
+	"os"
+	"path/filepath"
+	"strings"
 )
 
 // The Grid logo (assets/logo.svg), drawn in code so the binary needs no image files.
@@ -68,4 +72,26 @@ func blend(dst, src color.NRGBA, a float64) color.NRGBA {
 	oa := a + da*(1-a)
 	mix := func(s, d uint8) uint8 { return uint8((float64(s)*a + float64(d)*da*(1-a)) / oa) }
 	return color.NRGBA{mix(src.R, dst.R), mix(src.G, dst.G), mix(src.B, dst.B), uint8(oa * 255)}
+}
+
+// writeIconset writes the app icon at the sizes macOS's iconutil expects.
+func writeIconset(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for _, sz := range []int{16, 32, 128, 256, 512} {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("icon_%dx%d.png", sz, sz)), renderIcon(sz, false), 0o644); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("icon_%dx%d@2x.png", sz, sz)), renderIcon(sz*2, false), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// inAppBundle reports whether this binary runs from inside Cronhop.app.
+func inAppBundle() bool {
+	exe, err := os.Executable()
+	return err == nil && strings.Contains(exe, ".app/Contents/MacOS/")
 }

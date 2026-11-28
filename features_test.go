@@ -14,8 +14,15 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	desktopNotify = func(string) {} // no popups while testing
-	os.Exit(m.Run())
+	desktopNotify = func(string) {}            // no popups while testing
+	os.Setenv("CRONHOP_SECRETS", "file")       // never touch the real Keychain; TestKeychain opts in
+	tmp, _ := os.MkdirTemp("", "cronhop-test") // nor the real state and config, even from a test that forgets t.Setenv
+	os.Setenv("XDG_STATE_HOME", tmp)
+	os.Setenv("XDG_CONFIG_HOME", tmp)
+	os.Unsetenv("CRONHOP_CONFIG")
+	code := m.Run()
+	os.RemoveAll(tmp)
+	os.Exit(code)
 }
 
 func TestTimezoneAndHTTPOptions(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -48,8 +49,29 @@ func startRun(ctx context.Context, j *Job) bool {
 		active.Lock()
 		delete(active.m, j.Name)
 		active.Unlock()
+		if r.OK && !r.Skipped && ctx.Err() == nil {
+			runAfter(ctx, j.Name)
+		}
 	}()
 	return true
+}
+
+// runAfter starts the jobs set to run after name succeeds.
+func runAfter(ctx context.Context, name string) {
+	jobs, err := loadConfig(configPath())
+	if err != nil {
+		return
+	}
+	paused := readPaused()
+	for _, j := range jobs {
+		if j.Paused || paused[j.Name] != "" || !slices.Contains(j.After, name) {
+			continue
+		}
+		log.Printf("%s: starting after %s", j.Name, name)
+		if !startRun(ctx, j) {
+			log.Printf("%s: still running, skipping the run after %s", j.Name, name)
+		}
+	}
 }
 
 func isRunning(name string) bool {
@@ -154,7 +176,8 @@ func serve(ctx context.Context, path, webAddr string, mustSchedule bool) error {
 	if err := lockScheduler(); err == nil {
 		n++
 		go func() { errc <- schedule(ctx, path) }()
-		go updateLoop(ctx, path) // only the scheduling process checks, so there's one notification per machine
+		go updateLoop(ctx, path)  // only the scheduling process checks, so there's one notification per machine
+		go tailnetLoop(ctx, path) // and only it joins the tailnet: one device per machine
 	} else if mustSchedule {
 		return err
 	} else {

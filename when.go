@@ -169,6 +169,11 @@ func runCheck(ctx context.Context, j *Job) (*checkResult, error) {
 		}
 		out = buf.Bytes()
 	}
+	return res, w.evaluate(out, res)
+}
+
+// evaluate reads the condition's field and variables from a result (output and res.Status) and tests the condition.
+func (w *When) evaluate(out []byte, res *checkResult) error {
 	res.Output = string(out[:min(len(out), 4096)])
 
 	var doc any
@@ -183,9 +188,9 @@ func runCheck(ctx context.Context, j *Job) (*checkResult, error) {
 	needJSON := (w.Path != "" && w.Path != "@status") || len(w.Vars) > 0
 	if needJSON && !isJSON {
 		if res.Status >= 400 {
-			return res, fmt.Errorf("check: got HTTP %d (%s), not JSON", res.Status, http.StatusText(res.Status))
+			return fmt.Errorf("check: got HTTP %d (%s), not JSON", res.Status, http.StatusText(res.Status))
 		}
-		return res, errors.New("check: the output isn't JSON, so fields can't be read from it")
+		return errors.New("check: the output isn't JSON, so fields can't be read from it")
 	}
 
 	found := true
@@ -205,7 +210,7 @@ func runCheck(ctx context.Context, j *Job) (*checkResult, error) {
 		res.Vars[name] = jsonString(v)
 	}
 	res.Met, res.Why = w.compare(res.Value, found)
-	return res, nil
+	return nil
 }
 
 func (w *When) compare(v string, found bool) (bool, string) {
