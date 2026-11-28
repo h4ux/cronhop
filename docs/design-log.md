@@ -62,6 +62,8 @@ Short records of decisions and why. Add new entries at the bottom.
 
 **D-030 Dropdowns with an escape hatch.** Every field with common values is a dropdown or a combo box (pick from a list or type your own): methods, schedules, days, intervals, conditions, header names and values, timeouts, failure counts, webhook URLs, JSON fields (filled from Test the check), and SSH hosts already in use.
 
+**D-031 Update check: daily, notify once, show the right command, never self-update.** The scheduling process asks GitHub's public releases API once a day (hourly ticks make up for sleep) and remembers the last result in `update.json`, so the dashboard and tray read it without network calls. One desktop notification per new version. The update command depends on how cronhop was installed (Homebrew or the install script). It never replaces its own binary: package managers should own that. Opt-out: `check_updates = false`. Dev builds never check.
+
 ## Not doing (yet)
 
 Web UI, settings window, editing remote crontabs, multi-user, secret storage, `@reboot`, status pages and badges, email alerts (use a webhook-to-email service).

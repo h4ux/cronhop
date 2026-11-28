@@ -47,8 +47,9 @@ var (
 
 func loadConfig(path string) ([]*Job, error) {
 	var c struct {
-		Notify string `toml:"notify"`
-		Job    []*Job `toml:"job"`
+		Notify       string `toml:"notify"`
+		CheckUpdates *bool  `toml:"check_updates"` // read by readGlobals; listed so it isn't an unknown key
+		Job          []*Job `toml:"job"`
 	}
 	md, err := toml.DecodeFile(path, &c)
 	if err != nil {

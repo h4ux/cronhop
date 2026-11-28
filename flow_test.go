@@ -82,7 +82,7 @@ command = "echo weekend"
 	}
 	// round trip through the saver
 	path := writeConfig(t, "")
-	if err := saveConfig(path, "", jobs); err != nil {
+	if err := saveConfig(path, globals{}, jobs); err != nil {
 		t.Fatal(err)
 	}
 	again, err := loadConfig(path)

@@ -31,6 +31,7 @@ Usage:
   cronhop install [--web ADDR]    start at login/boot: launchd on macOS, systemd on Linux
   cronhop uninstall               remove that service (keeps config and history)
   cronhop web-token               print the web UI access token
+  cronhop update                  check for a new version (also checked daily; check_updates = false turns that off)
   cronhop list                    show jobs, last result and next run
   cronhop run <job>               run a job now (works even when paused)
   cronhop next <job> [n]          show the next n run times (default 5)
@@ -112,6 +113,17 @@ func dispatch(cmd string, args []string) error {
 		return installService(path, web)
 	case "uninstall":
 		return uninstallService()
+	case "update":
+		u := checkUpdate(ctx)
+		switch {
+		case u.Error != "":
+			return errors.New(u.Error)
+		case u.Available:
+			fmt.Printf("cronhop %s is available (you have %s).\nUpdate with: %s\nWhat's new: %s\n", u.Latest, u.Current, u.How, u.URL)
+		default:
+			fmt.Printf("cronhop %s is up to date.\n", u.Current)
+		}
+		return nil
 	case "web-token":
 		t, err := webToken()
 		if err == nil {

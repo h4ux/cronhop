@@ -38,7 +38,7 @@ notify = "https://hooks.example.com/own"
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := saveConfig(path, readGlobalNotify(path), before); err != nil {
+	if err := saveConfig(path, readGlobals(path), before); err != nil {
 		t.Fatal(err)
 	}
 	after, err := loadConfig(path)

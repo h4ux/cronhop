@@ -180,6 +180,12 @@ That works as-is with Slack and Discord webhooks, and with Telegram (`https://ap
 
 The daemon picks up config changes within 30 seconds. Paths follow XDG: config in `~/.config/cronhop/`, history and logs in `~/.local/state/cronhop/` (the last 50 logs are kept per job).
 
+## Updates
+
+cronhop checks for a new release once a day. When there is one, you get one desktop notification, a banner in the dashboard with the command to update (`brew upgrade cronhop`, or the install script, depending on how you installed it), and an "Update available" item in the menu bar. Check any time with **Settings → Check now**, the menu bar's **Check for updates**, or `cronhop update`.
+
+The check only asks GitHub's public releases API for the latest version number; nothing about you or your jobs is sent. Turn it off in Settings, or with `check_updates = false` at the top of the config.
+
 ## License
 
 MIT

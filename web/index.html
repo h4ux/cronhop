@@ -62,6 +62,8 @@ details[open] summary{margin-bottom:12px}
 .list div{padding:6px 10px;border-bottom:1px solid var(--line)}.list div:last-child{border:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 [hidden]{display:none!important}
+.banner{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 16px;border-radius:12px;border:1px solid var(--acc);background:var(--soft);font-size:13px}
+.banner a{color:var(--acc)}.banner code{background:var(--card);padding:2px 6px;border-radius:5px}
 fieldset.sec{border:1px solid var(--line);border-radius:10px;padding:12px 14px 14px;margin:0;display:grid;gap:12px;min-width:0}
 fieldset.sec legend{font-size:13px;font-weight:600;padding:0 6px}
 .chk{display:inline-flex;gap:6px;align-items:center;cursor:pointer}.chk input{width:auto}
@@ -100,6 +102,11 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
 </div>
 
 <main id="app" hidden>
+  <div id="upd" class="banner" role="status" hidden>
+    <strong id="updText"></strong><span>Update with <code id="updCmd"></code></span>
+    <button type="button" id="updCopy">Copy</button><a id="updNotes" target="_blank" rel="noopener">What's new</a>
+    <span class="sp"></span><button type="button" id="updClose" aria-label="Dismiss until the next version">×</button>
+  </div>
   <section class="card"><h2>Jobs</h2><div class="scroll"><table>
     <thead><tr><th>Job</th><th>Schedule</th><th>Runs on</th><th>Last run</th><th>Next run</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody id="jobs"></tbody></table></div></section>
@@ -226,6 +233,12 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
   <div class="db">
     <label class="f">Default alert webhook <input name="notify" type="url" placeholder="https://hooks.slack.com/services/…"><small>Gets a message when a job starts failing, recovers, or is auto-paused. Works with Slack, Discord and Telegram (<code>…/sendMessage?chat_id=…</code>). Desktop notifications are always on.</small></label>
     <div><button type="button" id="sTest">Send a test alert</button> <span id="sTestOut" class="hint" aria-live="polite"></span></div>
+    <fieldset class="sec"><legend>Updates</legend>
+      <p class="hint" id="uInfo" style="margin:0"></p>
+      <div><button type="button" id="uCheck">Check now</button> <span id="uOut" class="hint" aria-live="polite"></span></div>
+      <label class="chk"><input type="checkbox" name="check_updates"> Check for updates every day</label>
+      <small class="hint">Asks GitHub for the latest release version; nothing about you is sent. You get one desktop notification per new version.</small>
+    </fieldset>
     <p class="hint" id="sInfo"></p>
     <p class="err" id="sErr" role="alert"></p>
   </div>
@@ -633,7 +646,11 @@ fi.onsubmit = async e => {
 const fs = $('fSettings'), FS = fs.elements;
 async function openSettings() {
   fs.reset(); $('sErr').textContent = ''; $('sTestOut').textContent = '';
-  try { const s = await api('/api/settings'); FS.notify.value = s.notify || ''; $('sInfo').textContent = 'cronhop ' + s.version + ' · config file: ' + s.config; } catch (e) { showErr(e, 'sErr'); }
+  $('uOut').textContent = '';
+  try {
+    const s = await api('/api/settings'); FS.notify.value = s.notify || ''; FS.check_updates.checked = s.check_updates;
+    $('sInfo').textContent = 'Config file: ' + s.config; loadUpdate(false);
+  } catch (e) { showErr(e, 'sErr'); }
   $('dSettings').showModal();
 }
 $('sTest').onclick = async () => {
@@ -643,16 +660,41 @@ $('sTest').onclick = async () => {
 };
 fs.onsubmit = async e => {
   e.preventDefault();
-  try { await api('/api/settings', 'PUT', {notify: FS.notify.value.trim()}); $('dSettings').close(); } catch (e) { showErr(e, 'sErr'); }
+  try { await api('/api/settings', 'PUT', {notify: FS.notify.value.trim(), check_updates: FS.check_updates.checked}); $('dSettings').close(); } catch (e) { showErr(e, 'sErr'); }
 };
+
+// --- updates ---
+async function loadUpdate(check) {
+  try { const u = await api(check ? '/api/update/check' : '/api/update', check ? 'POST' : 'GET'); showUpdate(u); return u; }
+  catch (e) { if (e.message !== 'auth') $('uOut').textContent = e.message; }
+}
+function showUpdate(u) {
+  $('upd').hidden = !u.available || localStorage.getItem('cronhop-dismissed') === u.latest;
+  if (u.available) {
+    $('updText').textContent = 'cronhop ' + u.latest + ' is available (you have ' + u.current + ').';
+    $('updCmd').textContent = u.how; $('updNotes').href = u.url;
+  }
+  $('uInfo').textContent = 'You have ' + u.current + '. ' +
+    (u.latest ? 'Latest release: ' + u.latest + (u.checked_at ? ', checked ' + ago(u.checked_at) + '.' : '.') : 'Not checked yet.') +
+    (u.error ? ' The last check failed: ' + u.error : '');
+}
+$('uCheck').onclick = async () => {
+  $('uOut').textContent = 'Checking…';
+  const u = await loadUpdate(true);
+  if (u) $('uOut').textContent = u.error ? '' : u.available ? 'Update available: ' + u.how : u.latest ? "You're up to date." : '';
+};
+$('updCopy').onclick = async () => { try { await navigator.clipboard.writeText($('updCmd').textContent); $('updCopy').textContent = 'Copied'; } catch { $('updCopy').textContent = 'Select and copy it'; } };
+$('updClose').onclick = () => { localStorage.setItem('cronhop-dismissed', $('updText').textContent.split(' ')[1]); $('upd').hidden = true; };
 
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 $('bNew').onclick = () => openJob(); $('bImport').onclick = openImport; $('bSettings').onclick = openSettings;
 try { $('zones').replaceChildren(...Intl.supportedValuesOf('timeZone').map(z => el('option', {value: z}))); } catch {}
 
 function showLogin(msg) { clearInterval(timer); $('app').hidden = true; $('topacts').hidden = true; $('login').hidden = false; $('err').textContent = msg || ''; $('tok').focus(); }
+let updTimer;
 function start() {
   $('login').hidden = true; $('app').hidden = false; $('topacts').hidden = false; refresh(); clearInterval(timer); timer = setInterval(refresh, 5000);
+  loadUpdate(false); clearInterval(updTimer); updTimer = setInterval(() => loadUpdate(false), 10 * 60 * 1000);
   if (startView === 'new') openJob(); else if (startView === 'import') openImport(); else if (startView === 'settings') openSettings();
 }
 $('go').onclick = () => { token = $('tok').value.trim(); localStorage.setItem('cronhop-token', token); start(); };

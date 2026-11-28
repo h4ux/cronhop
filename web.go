@@ -166,7 +166,7 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 			return nil, err
 		}
 		old := r.PathValue("name")
-		err = updateConfig(path, func(_ *string, jobs []*Job) ([]*Job, error) {
+		err = updateConfig(path, func(_ *globals, jobs []*Job) ([]*Job, error) {
 			for i, j := range jobs {
 				if j.Name == old {
 					nj.Paused = j.Paused
@@ -184,7 +184,7 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 
 	mux.Handle("DELETE /api/jobs/{name}", api(func(r *http.Request) (any, error) {
 		name := r.PathValue("name")
-		err := updateConfig(path, func(_ *string, jobs []*Job) ([]*Job, error) {
+		err := updateConfig(path, func(_ *globals, jobs []*Job) ([]*Job, error) {
 			for i, j := range jobs {
 				if j.Name == name {
 					return append(jobs[:i], jobs[i+1:]...), nil
@@ -288,7 +288,7 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 			Jobs     []jobInput `json:"jobs"`
 			Warnings []string   `json:"warnings"`
 		}
-		err := updateConfig(path, func(_ *string, jobs []*Job) ([]*Job, error) {
+		err := updateConfig(path, func(_ *globals, jobs []*Job) ([]*Job, error) {
 			taken := map[string]bool{}
 			for _, j := range jobs {
 				taken[j.Name] = true
@@ -313,20 +313,33 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 	}))
 
 	mux.Handle("GET /api/settings", api(func(r *http.Request) (any, error) {
-		return map[string]string{"notify": readGlobalNotify(path), "config": path, "version": version}, nil
+		g := readGlobals(path)
+		return map[string]any{"notify": g.Notify, "check_updates": g.updatesOn(), "config": path, "version": version}, nil
 	}))
 
 	mux.Handle("PUT /api/settings", api(func(r *http.Request) (any, error) {
-		var in struct{ Notify string }
+		var in struct {
+			Notify       string
+			CheckUpdates *bool `json:"check_updates"`
+		}
 		if err := readJSON(r, &in); err != nil {
 			return nil, err
 		}
-		err := updateConfig(path, func(notify *string, jobs []*Job) ([]*Job, error) {
-			*notify = strings.TrimSpace(in.Notify)
+		err := updateConfig(path, func(g *globals, jobs []*Job) ([]*Job, error) {
+			g.Notify = strings.TrimSpace(in.Notify)
+			if in.CheckUpdates != nil {
+				g.CheckUpdates = nil // on is the default, so it isn't written
+				if !*in.CheckUpdates {
+					g.CheckUpdates = in.CheckUpdates
+				}
+			}
 			return jobs, nil
 		})
 		return map[string]bool{"ok": err == nil}, err
 	}))
+
+	mux.Handle("GET /api/update", api(func(r *http.Request) (any, error) { return readUpdateInfo(), nil }))
+	mux.Handle("POST /api/update/check", api(func(r *http.Request) (any, error) { return checkUpdate(r.Context()), nil }))
 
 	mux.Handle("POST /api/test-notify", api(func(r *http.Request) (any, error) {
 		var in struct{ URL string }

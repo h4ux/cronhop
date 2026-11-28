@@ -78,30 +78,38 @@ func fmtDuration(d time.Duration) string {
 	return s
 }
 
-func readGlobalNotify(path string) string {
-	var c struct {
-		Notify string `toml:"notify"`
-	}
-	toml.DecodeFile(path, &c)
-	return c.Notify
+// globals are the config's top-level settings.
+type globals struct {
+	Notify       string `toml:"notify,omitempty"`        // default alert webhook
+	CheckUpdates *bool  `toml:"check_updates,omitempty"` // nil = on
 }
+
+func readGlobals(path string) globals {
+	var g globals
+	toml.DecodeFile(path, &g)
+	return g
+}
+
+func readGlobalNotify(path string) string { return readGlobals(path).Notify }
+
+func (g globals) updatesOn() bool { return g.CheckUpdates == nil || *g.CheckUpdates }
 
 var configMu sync.Mutex
 
 // updateConfig loads the config, lets f change it, and saves it. It refuses to touch a config that doesn't parse,
 // so a hand edit in progress is never overwritten.
-func updateConfig(path string, f func(notify *string, jobs []*Job) ([]*Job, error)) error {
+func updateConfig(path string, f func(g *globals, jobs []*Job) ([]*Job, error)) error {
 	configMu.Lock()
 	defer configMu.Unlock()
 	jobs, err := loadConfig(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("the config file has an error, fix it first (%s): %w", path, err)
 	}
-	notify := readGlobalNotify(path)
-	if jobs, err = f(&notify, jobs); err != nil {
+	g := readGlobals(path)
+	if jobs, err = f(&g, jobs); err != nil {
 		return err
 	}
-	if notify != "" && !isHTTP(notify) {
+	if g.Notify != "" && !isHTTP(g.Notify) {
 		return errors.New("the alert webhook must be an http(s) URL")
 	}
 	seen := map[string]bool{}
@@ -111,12 +119,12 @@ func updateConfig(path string, f func(notify *string, jobs []*Job) ([]*Job, erro
 		}
 		seen[j.Name] = true
 	}
-	return saveConfig(path, notify, jobs)
+	return saveConfig(path, g, jobs)
 }
 
 // saveConfig writes the config atomically and keeps the previous version as jobs.toml.bak.
 // Comments in the file aren't kept: the TOML is regenerated from the jobs.
-func saveConfig(path, notify string, jobs []*Job) error {
+func saveConfig(path string, g globals, jobs []*Job) error {
 	type fileJob struct {
 		Name       string            `toml:"name"`
 		Schedule   string            `toml:"schedule,omitempty"`
@@ -135,10 +143,10 @@ func saveConfig(path, notify string, jobs []*Job) error {
 		When       *When             `toml:"when,omitempty"`
 	}
 	var doc struct {
-		Notify string    `toml:"notify,omitempty"`
-		Job    []fileJob `toml:"job"`
+		globals
+		Job []fileJob `toml:"job"`
 	}
-	doc.Notify = notify
+	doc.globals = g
 	for _, j := range jobs {
 		in := inputOf(j)
 		if in.Method == "GET" {

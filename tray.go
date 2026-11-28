@@ -64,7 +64,7 @@ func trayReady(ctx context.Context, path string) {
 
 	var names []string
 	var items map[string]*trayJob
-	var header, pauseAll *systray.MenuItem
+	var header, pauseAll, updItem *systray.MenuItem
 	stop := make(chan struct{})
 
 	build := func(jobs []*Job) {
@@ -127,6 +127,22 @@ func trayReady(ctx context.Context, path string) {
 			}
 		})
 		onClick(stop, systray.AddMenuItem("Settings…", ""), dash("settings"))
+		updItem = systray.AddMenuItem("Check for updates", "")
+		onClick(stop, updItem, func() {
+			u := readUpdateInfo()
+			if !u.Available {
+				u = checkUpdate(ctx)
+			}
+			switch {
+			case u.Error != "":
+				desktopNotify("Couldn't check for updates: " + u.Error)
+			case u.Available:
+				desktopNotify(fmt.Sprintf("cronhop %s is available. Update with: %s", u.Latest, u.How))
+				dash("settings")()
+			default:
+				desktopNotify("cronhop " + u.Current + " is up to date.")
+			}
+		})
 		onClick(stop, systray.AddMenuItem("Edit config file…", ""), func() { ensureConfig(path); openPath(path) })
 		onClick(stop, systray.AddMenuItem("Open logs folder", ""), func() { openPath(filepath.Join(stateDir(), "logs")) })
 		systray.AddSeparator()
@@ -209,6 +225,11 @@ func trayReady(ctx context.Context, path string) {
 			header.SetTitle("Config error: " + truncate(cfgErr.Error(), 60))
 		default:
 			header.SetTitle(fmt.Sprintf("cronhop · %d jobs", len(jobs)))
+		}
+		if u := readUpdateInfo(); u.Available {
+			updItem.SetTitle("Update available: " + u.Latest + "…")
+		} else {
+			updItem.SetTitle("Check for updates")
 		}
 		if allPaused {
 			pauseAll.SetTitle("Resume all")
