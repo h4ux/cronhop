@@ -46,7 +46,7 @@ Remove the service with `cronhop uninstall` (your config and history are kept).
 On macOS, `brew services start cronhop` (or the install script) runs the menu bar app. Click the grid icon:
 
 - **Open cronhop…** opens the dashboard in your browser: create, edit and delete jobs, with a live preview of the next run times; import a crontab by pasting it, from a URL, or from a server over SSH; run now, pause and resume; run history and each run's output; settings for alerts, with a test button.
-- Each job shows its status (✓ ok, ✗ failed, ● running, ⏸ paused). Its submenu has Run now, Pause/Resume, Show last log and its 5 most recent runs.
+- Each job shows its status (✓ ok, ✗ failed, ● running, ⏸ paused). In the dashboard, click a job for its uptime and full run history. In the menu bar, a job's submenu has Run now, Pause/Resume, Show last log and its 5 most recent runs.
 - An `!` next to the icon means a job is failing.
 
 Don't see the icon? Recent macOS versions can keep new menu bar items hidden. Open System Settings → Menu Bar and switch on **cronhop**.
@@ -183,7 +183,20 @@ When a job starts failing, recovers, or is auto-paused, cronhop shows a desktop 
 
 That works as-is with Slack and Discord webhooks, and with Telegram (`https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<ID>`). You get one alert when a job starts failing, not one per failed run.
 
-The daemon picks up config changes within 30 seconds. Paths follow XDG: config in `~/.config/cronhop/`, history and logs in `~/.local/state/cronhop/` (the last 50 logs are kept per job).
+The daemon picks up config changes within 30 seconds. Paths follow XDG: config in `~/.config/cronhop/`, history and logs in `~/.local/state/cronhop/`.
+
+### History and uptime
+
+Click a job in the dashboard for its page: uptime over 24 hours, 7 days and 30 days, run counts, average duration, last success and failure, a bar of the last 60 runs, the next runs, and its full history. Click any run to see what happened (the check's result and the job's output).
+
+History is kept for 30 days and up to 200 MB by default. Change it in Settings → History, or at the top of the config:
+
+```toml
+history_days = 90   # 0 = forever
+history_mb   = 500  # 0 = no size limit; over it, the oldest output goes first
+```
+
+Skipped runs (condition not met) count neither for nor against uptime.
 
 ## Updates
 

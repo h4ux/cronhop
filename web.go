@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -113,17 +114,56 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 		return views, nil
 	}))
 
+	// GET /api/history?job=&limit=&before= returns runs newest first; before (a run's start) pages back.
 	mux.Handle("GET /api/history", api(func(r *http.Request) (any, error) {
 		runs, err := readRuns()
-		job := r.URL.Query().Get("job")
+		q := r.URL.Query()
+		job := q.Get("job")
+		limit, _ := strconv.Atoi(q.Get("limit"))
+		if limit <= 0 || limit > 500 {
+			limit = 100
+		}
+		var before time.Time
+		if b := q.Get("before"); b != "" {
+			if before, err = time.Parse(time.RFC3339Nano, b); err != nil {
+				return nil, errors.New("before must be a run's start time")
+			}
+		}
 		out := []Run{}
-		for i := len(runs) - 1; i >= 0 && len(out) < 100; i-- {
-			if job == "" || runs[i].Job == job {
+		for i := len(runs) - 1; i >= 0 && len(out) < limit; i-- {
+			if (job == "" || runs[i].Job == job) && (before.IsZero() || runs[i].Start.Before(before)) {
 				runs[i].Log = filepath.Base(runs[i].Log) // never hand out full paths
 				out = append(out, runs[i])
 			}
 		}
 		return out, err
+	}))
+
+	mux.Handle("GET /api/jobs/{name}/stats", api(func(r *http.Request) (any, error) {
+		j, err := findJobByName(path, r.PathValue("name"))
+		if err != nil {
+			return nil, err
+		}
+		runs, err := readRuns()
+		st := computeStats(runs, j.Name, time.Now())
+		var next []time.Time
+		for t, i := time.Now(), 0; i < 5; i++ {
+			if t = j.sched.Next(t); t.IsZero() {
+				break
+			}
+			next = append(next, t)
+		}
+		return map[string]any{"stats": st, "next": next}, err
+	}))
+
+	mux.Handle("GET /api/history/usage", api(func(r *http.Request) (any, error) {
+		days, mb := historyLimits(path)
+		return map[string]any{"usage": historyStats(), "days": days, "mb": mb}, nil
+	}))
+
+	mux.Handle("POST /api/history/prune", api(func(r *http.Request) (any, error) {
+		n, err := pruneHistory(historyLimits(path))
+		return map[string]any{"removed": n, "usage": historyStats()}, err
 	}))
 
 	mux.Handle("GET /api/log", api(func(r *http.Request) (any, error) {
@@ -314,19 +354,34 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 
 	mux.Handle("GET /api/settings", api(func(r *http.Request) (any, error) {
 		g := readGlobals(path)
-		return map[string]any{"notify": g.Notify, "check_updates": g.updatesOn(), "config": path, "version": version}, nil
+		days, mb := historyLimits(path)
+		return map[string]any{"notify": g.Notify, "check_updates": g.updatesOn(), "history_days": days, "history_mb": mb,
+			"config": path, "version": version}, nil
 	}))
 
 	mux.Handle("PUT /api/settings", api(func(r *http.Request) (any, error) {
 		var in struct {
 			Notify       string
 			CheckUpdates *bool `json:"check_updates"`
+			HistoryDays  *int  `json:"history_days"`
+			HistoryMB    *int  `json:"history_mb"`
 		}
 		if err := readJSON(r, &in); err != nil {
 			return nil, err
 		}
 		err := updateConfig(path, func(g *globals, jobs []*Job) ([]*Job, error) {
 			g.Notify = strings.TrimSpace(in.Notify)
+			for _, v := range []*int{in.HistoryDays, in.HistoryMB} {
+				if v != nil && *v < 0 {
+					return nil, errors.New("history limits must be 0 (no limit) or more")
+				}
+			}
+			if in.HistoryDays != nil {
+				g.HistoryDays = in.HistoryDays
+			}
+			if in.HistoryMB != nil {
+				g.HistoryMB = in.HistoryMB
+			}
 			if in.CheckUpdates != nil {
 				g.CheckUpdates = nil // on is the default, so it isn't written
 				if !*in.CheckUpdates {

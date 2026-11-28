@@ -88,7 +88,7 @@ func TestTodayConditions(t *testing.T) {
 	tomorrow := time.Now().In(nicosia).AddDate(0, 0, 1).Format("2006-01-02")
 	nowRFC := time.Now().UTC().Format(time.RFC3339Nano)
 	cases := []struct {
-		op, field string
+		op, field   string
 		found, want bool
 	}{
 		{"is_today", today, true, true},

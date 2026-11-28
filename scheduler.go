@@ -85,6 +85,7 @@ func schedule(ctx context.Context, path string) error {
 	mtime := modTime(path)
 	log.Printf("cronhop: scheduling %d jobs from %s", len(jobs), path)
 	next := map[string]time.Time{}
+	var pruned time.Time
 
 	for {
 		now := time.Now().Round(0) // wall clock, so time spent asleep counts
@@ -98,6 +99,14 @@ func schedule(ctx context.Context, path string) error {
 			}
 		}
 
+		if now.Sub(pruned) > time.Hour { // keep history within the limits set in Settings
+			pruned = now
+			if n, err := pruneHistory(historyLimits(path)); err != nil {
+				log.Printf("history cleanup: %v", err)
+			} else if n > 0 {
+				log.Printf("history cleanup: removed %d old runs and logs", n)
+			}
+		}
 		wake := now.Add(30 * time.Second) // poll cap: also how fast we notice wake-from-sleep, config edits and pauses
 		paused := readPaused()
 		for _, j := range jobs {

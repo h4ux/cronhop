@@ -66,6 +66,12 @@ Short records of decisions and why. Add new entries at the bottom.
 
 **D-032 Age conditions and importing cronhop files.** "Run if the last sync is more than 24h old" needs time math, so `older_than` / `newer_than` read timestamps (RFC 3339, dates, Unix seconds or milliseconds), and a missing time counts as never. Import accepts cronhop's own `[[job]]` files as well as crontab lines, so full jobs (headers, rules, checks) can be shared. Imports now save through the same path as the dashboard (atomic, `.bak` kept), which drops comments from `jobs.toml` (see D-025).
 
+**D-033 Dashboard lists wrap instead of scrolling sideways.** Jobs and runs are rows that reflow (one column on a phone). A status is a colored label plus a stripe on the row's left edge, so it doesn't rely on color alone.
+
+**D-034 A page per job, computed from runs.jsonl.** Uptime is the share of runs that succeeded over 24h, 7d and 30d; skipped runs don't count either way. The page shows the last 60 runs as a bar and the full history in pages of 50. A run's row expands to its output in place, and open rows stay open through the 5-second refresh.
+
+**D-035 History limits: days and size.** Instead of 50 outputs per job (2 days for an hourly job), history is kept 30 days and up to 200 MB by default, both settable and 0 = no limit. The scheduling process applies them hourly: runs older than the limit go, with their outputs; over the size limit, the oldest outputs go first, then the oldest runs.
+
 ## Not doing (yet)
 
 Web UI, settings window, editing remote crontabs, multi-user, secret storage, `@reboot`, status pages and badges, email alerts (use a webhook-to-email service).

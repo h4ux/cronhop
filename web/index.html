@@ -62,6 +62,46 @@ details[open] summary{margin-bottom:12px}
 .list div{padding:6px 10px;border-bottom:1px solid var(--line)}.list div:last-child{border:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 [hidden]{display:none!important}
+.rows>*+*{border-top:1px solid var(--line)}
+.sb{display:inline-block;border-radius:999px;padding:1px 9px;font-size:11.5px;font-weight:600;white-space:nowrap;line-height:1.6}
+.s-ok{background:#dcfce7;color:#166534}.s-failed{background:#fee2e2;color:#991b1b}.s-running{background:#fef3c7;color:#92400e}
+.s-skipped{background:#f1f5f9;color:#475569}.s-paused{background:#e0e7ff;color:#3730a3}.s-never{background:transparent;color:var(--mut);box-shadow:inset 0 0 0 1px var(--line)}
+@media (prefers-color-scheme:dark){.s-ok{background:#14532d;color:#bbf7d0}.s-failed{background:#7f1d1d;color:#fecaca}.s-running{background:#78350f;color:#fde68a}
+  .s-skipped{background:#1e293b;color:#cbd5e1}.s-paused{background:#312e81;color:#c7d2fe}}
+[data-status]{border-left:3px solid transparent}
+[data-status=ok]{border-left-color:#16a34a}[data-status=failed]{border-left-color:#dc2626}[data-status=running]{border-left-color:#d97706}
+[data-status=paused]{border-left-color:#6366f1}[data-status=skipped]{border-left-color:#94a3b8}
+.sums{display:flex;gap:6px;flex-wrap:wrap}
+.jrow{display:grid;grid-template-columns:minmax(0,1fr) 150px auto;gap:16px;align-items:center;padding:12px 16px}
+.jmain{cursor:pointer;min-width:0;display:grid;gap:4px;border-radius:8px}
+.jmain:hover strong{text-decoration:underline}
+.jname{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.jmeta{font-size:12px;color:var(--mut);display:flex;flex-wrap:wrap;gap:2px 12px;overflow-wrap:anywhere;min-width:0}
+.jmeta code{font-size:11.5px;overflow-wrap:anywhere}
+.jwhen{font-size:13px;display:grid;gap:2px}
+.acts{flex-wrap:wrap}
+.rhead{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:9px 16px;cursor:pointer;font-size:13px}
+.rhead:hover{background:var(--bg)}
+.rtime{font-variant-numeric:tabular-nums}
+.rerr{color:var(--mut);font-size:12px;flex:1 1 180px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rrow[data-status=failed] .rerr{color:var(--bad)}
+.chev{margin-left:auto;color:var(--mut);transition:transform .15s}.rrow.open .chev{transform:rotate(90deg)}
+.rbody pre{border-top:1px solid var(--line);background:var(--bg);max-height:360px;margin:0}
+.dtop{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-start;padding:16px}
+.dleft{display:grid;gap:6px;min-width:0;flex:1 1 300px}
+.card .dname{margin:0;padding:0;border:0;display:block;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.rhead .sb{min-width:72px;text-align:center}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1px;background:var(--line);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.kpi{background:var(--card);padding:12px 16px}.kl{font-size:12px;color:var(--mut)}.kv2{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}.ks{font-size:11.5px;color:var(--mut)}
+.u-good .kv2{color:#16a34a}.u-warn .kv2{color:#d97706}.u-bad .kv2{color:#dc2626}.u-none .kv2{color:var(--mut)}
+.barbox{padding:14px 16px 6px}.barlab{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mut);margin:4px 0}
+.legend{display:flex;gap:6px}
+.bars{display:flex;gap:2px;height:34px}.bar{flex:1;min-width:2px;border-radius:3px;padding:0;box-shadow:none}
+.bar.s-ok{background:#22c55e}.bar.s-failed{background:#ef4444}.bar.s-skipped{background:#cbd5e1}.bar.empty{background:var(--line);opacity:.5}
+@media (prefers-color-scheme:dark){.bar.s-skipped{background:#475569}}
+.dnext{padding:6px 16px 14px;font-size:13px}
+.more{padding:10px 16px;border-top:1px solid var(--line)}.more:has(button[hidden]){display:none}
+@media (max-width:720px){.jrow{grid-template-columns:1fr;gap:8px}.acts{justify-content:flex-start}main{padding:0 12px}header{padding:10px 12px;flex-wrap:wrap}#status{display:none}#topacts button{padding:5px 9px}}
 .banner{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 16px;border-radius:12px;border:1px solid var(--acc);background:var(--soft);font-size:13px}
 .banner a{color:var(--acc)}.banner code{background:var(--card);padding:2px 6px;border-radius:5px}
 fieldset.sec{border:1px solid var(--line);border-radius:10px;padding:12px 14px 14px;margin:0;display:grid;gap:12px;min-width:0}
@@ -107,13 +147,22 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
     <button type="button" id="updCopy">Copy</button><a id="updNotes" target="_blank" rel="noopener">What's new</a>
     <span class="sp"></span><button type="button" id="updClose" aria-label="Dismiss until the next version">×</button>
   </div>
-  <section class="card"><h2>Jobs</h2><div class="scroll"><table>
-    <thead><tr><th>Job</th><th>Schedule</th><th>Runs on</th><th>Last run</th><th>Next run</th><th><span class="sr">Actions</span></th></tr></thead>
-    <tbody id="jobs"></tbody></table></div></section>
-  <section class="card"><h2><span id="htitle">Recent runs</span><button id="hall" hidden>Show all jobs</button></h2><div class="scroll"><table>
-    <thead><tr><th>Started</th><th>Job</th><th>Result</th><th>Took</th><th>Error</th></tr></thead>
-    <tbody id="hist"></tbody></table></div></section>
-  <section class="card" id="logcard" hidden><h2><span id="ltitle">Output</span><button id="lclose">Close</button></h2><pre id="log"></pre></section>
+  <div id="listView" class="stack" style="gap:24px">
+    <section class="card"><h2><span>Jobs</span><span id="jsum" class="sums"></span></h2><div id="jobs" class="rows"></div></section>
+    <section class="card"><h2><span>Recent runs</span><span class="hint">Click a run to see what happened</span></h2><div id="hist" class="rows"></div></section>
+  </div>
+  <div id="detailView" class="stack" style="gap:16px" hidden>
+    <div><button type="button" id="back">← All jobs</button></div>
+    <section class="card">
+      <div class="dtop"><div class="dleft"><div id="dtitle" class="jname"></div><div id="dmeta" class="stack" style="gap:3px"></div></div><div id="dacts"></div></div>
+      <div id="kpis" class="kpis"></div>
+      <div class="barbox"><div class="barlab"><span>Last 60 runs</span><span class="legend"><span class="sb s-ok">ok</span><span class="sb s-failed">failed</span><span class="sb s-skipped">skipped</span></span></div>
+        <div id="bars" class="bars" role="img" aria-label="Recent runs, oldest to newest"></div><div class="barlab"><span>older</span><span>newer</span></div></div>
+      <div id="dnext" class="dnext"></div>
+    </section>
+    <section class="card"><h2><span>History</span><span id="dcount" class="hint"></span></h2><div id="dhist" class="rows"></div>
+      <div class="more"><button type="button" id="dmore" hidden>Load older runs</button></div></section>
+  </div>
 </main>
 
 <dialog id="dJob" aria-labelledby="jTitle"><form method="dialog" id="fJob" novalidate>
@@ -233,6 +282,17 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
   <div class="db">
     <label class="f">Default alert webhook <input name="notify" type="url" placeholder="https://hooks.slack.com/services/…"><small>Gets a message when a job starts failing, recovers, or is auto-paused. Works with Slack, Discord and Telegram (<code>…/sendMessage?chat_id=…</code>). Desktop notifications are always on.</small></label>
     <div><button type="button" id="sTest">Send a test alert</button> <span id="sTestOut" class="hint" aria-live="polite"></span></div>
+    <fieldset class="sec"><legend>History</legend>
+      <div class="row">
+        <label class="f">Keep runs for <select name="hdays"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="0">Forever</option><option value="custom">Custom…</option></select>
+          <input name="hdaysC" type="number" min="1" placeholder="Days" hidden aria-label="Days to keep"></label>
+        <label class="f">Total size limit <select name="hmb"><option value="50">50 MB</option><option value="100">100 MB</option><option value="200">200 MB</option><option value="500">500 MB</option><option value="1024">1 GB</option><option value="0">No limit</option><option value="custom">Custom…</option></select>
+          <input name="hmbC" type="number" min="1" placeholder="MB" hidden aria-label="Size limit in MB"></label>
+      </div>
+      <p class="hint" id="hUsage" style="margin:0"></p>
+      <div><button type="button" id="hPrune">Save and clean up now</button> <span id="hOut" class="hint" aria-live="polite"></span></div>
+      <small class="hint">Runs older than this, and their output, are removed. Over the size limit, the oldest output goes first. Checked every hour; uptime needs 30 days to show the 30-day figure.</small>
+    </fieldset>
     <fieldset class="sec"><legend>Updates</legend>
       <p class="hint" id="uInfo" style="margin:0"></p>
       <div><button type="button" id="uCheck">Check now</button> <span id="uOut" class="hint" aria-live="polite"></span></div>
@@ -251,7 +311,7 @@ const hp = new URLSearchParams(location.hash.slice(1));
 let token = hp.get('token') || localStorage.getItem('cronhop-token') || '';
 const startView = hp.get('view');
 if (location.hash) history.replaceState(null, '', location.pathname); // keep the token out of the address bar
-let filter = '', timer, editing = null;
+let timer, editing = null;
 
 async function api(path, method = 'GET', body) {
   const opts = {method, headers: {Authorization: 'Bearer ' + token}};
@@ -273,56 +333,159 @@ const dot = cls => el('span', {className: 'dot ' + cls, ariaHidden: 'true'});
 const fmt = t => new Date(t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
 const showErr = (e, where) => { if (e.message !== 'auth') $(where).textContent = e.message; };
 
+// --- status ---
+const STATUS = {ok: 'Ok', failed: 'Failed', running: 'Running', skipped: 'Skipped', paused: 'Paused', never: 'Never run'};
+const runStatus = r => r.skipped ? 'skipped' : r.ok ? 'ok' : 'failed';
+const jobStatus = j => j.running ? 'running' : j.paused ? 'paused' : j.last ? runStatus(j.last) : 'never';
+const badge = s => el('span', {className: 'sb s-' + s, textContent: STATUS[s]});
+const nextText = j => j.paused ? 'paused (' + j.paused + ')' : new Date(j.next).getFullYear() < 2000 ? 'never' : ago(j.next);
+const fmtMs = ms => ms < 1000 ? ms + 'ms' : ms < 60000 ? (ms / 1000).toFixed(1) + 's' : Math.floor(ms / 60000) + 'm ' + Math.round(ms % 60000 / 1000) + 's';
+const fmtBytes = b => b < 1024 ? b + ' B' : b < 1 << 20 ? (b / 1024).toFixed(1) + ' KB' : b < 1 << 30 ? (b / (1 << 20)).toFixed(1) + ' MB' : (b / (1 << 30)).toFixed(2) + ' GB';
+function asButton(node, fn, label) {
+  node.tabIndex = 0; node.setAttribute('role', 'button');
+  if (label) node.setAttribute('aria-label', label);
+  node.onclick = fn;
+  node.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
+  return node;
+}
+function jobActions(j) {
+  return el('div', {className: 'acts'},
+    el('button', {className: 'pri', textContent: 'Run now', onclick: e => { e.stopPropagation(); act(j.name, 'run'); }}),
+    el('button', {textContent: j.paused ? 'Resume' : 'Pause', onclick: e => { e.stopPropagation(); act(j.name, j.paused ? 'resume' : 'pause'); }}),
+    el('button', {textContent: 'Edit', onclick: e => { e.stopPropagation(); openJob(j.name); }}));
+}
+function jobMeta(j) {
+  return [el('div', {className: 'jmeta'}, el('span', {textContent: j.schedule + (j.timezone ? ' · ' + j.timezone : '')}), el('code', {textContent: j.target})),
+    j.condition ? el('div', {className: 'jmeta', textContent: '⤷ ' + j.condition}) : ''];
+}
+
+// --- runs (shared by the dashboard and a job's page); open rows survive refreshes ---
+const logCache = new Map(), openRuns = new Set();
+const runKey = r => r.job + '|' + r.start;
+async function loadLog(r, pre) {
+  const k = runKey(r);
+  if (!logCache.has(k)) {
+    try { logCache.set(k, (await api('/api/log?job=' + encodeURIComponent(r.job) + '&file=' + encodeURIComponent(r.log))).text || '(no output)'); }
+    catch (e) { if (e.message === 'auth') return; pre.textContent = e.message; return; }
+  }
+  pre.textContent = logCache.get(k);
+}
+function runRow(r, showJob) {
+  const st = runStatus(r), k = runKey(r);
+  const row = el('div', {className: 'rrow'}); row.dataset.status = st;
+  const pre = el('pre', {textContent: 'Loading…'}), body = el('div', {className: 'rbody'}, pre);
+  const head = el('div', {className: 'rhead'}, badge(st), el('span', {className: 'rtime', textContent: new Date(r.start).toLocaleString()}),
+    showJob ? el('strong', {textContent: r.job}) : '', el('span', {className: 'm', textContent: took(r)}),
+    el('span', {className: 'rerr', textContent: r.error || (r.skipped ? 'condition not met' : '')}), el('span', {className: 'chev', ariaHidden: 'true', textContent: '›'}));
+  const set = open => {
+    body.hidden = !open; row.classList.toggle('open', open); head.setAttribute('aria-expanded', String(open));
+    if (open) loadLog(r, pre);
+  };
+  asButton(head, () => { const open = !openRuns.has(k); open ? openRuns.add(k) : openRuns.delete(k); set(open); });
+  head.title = 'Show what happened in this run';
+  set(openRuns.has(k));
+  row.append(head, body);
+  return row;
+}
+
+// --- the dashboard ---
 async function refresh() {
   try {
-    const [jobs, hist] = await Promise.all([api('/api/jobs'), api('/api/history' + (filter ? '?job=' + encodeURIComponent(filter) : ''))]);
-    renderJobs(jobs); renderHist(hist);
+    if (detail) await renderDetail(false);
+    else {
+      const [jobs, hist] = await Promise.all([api('/api/jobs'), api('/api/history?limit=30')]);
+      renderJobs(jobs); renderHist(hist);
+    }
     $('status').textContent = 'Updated ' + new Date().toLocaleTimeString();
   } catch (e) { if (e.message !== 'auth') $('status').textContent = e.message; }
 }
 function renderJobs(jobs) {
   const hosts = new Set(jobs.map(j => j.target).filter(t => t.startsWith('ssh://')).map(t => t.slice(6)));
   $('hosts').replaceChildren(...[...hosts].map(h => el('option', {value: h})));
+  const counts = {};
+  jobs.forEach(j => { const s = jobStatus(j); counts[s] = (counts[s] || 0) + 1; });
+  $('jsum').replaceChildren(...Object.entries(counts).map(([s, n]) => el('span', {className: 'sb s-' + s, textContent: n + ' ' + STATUS[s].toLowerCase()})));
   $('jobs').replaceChildren(...(jobs.length ? jobs.map(j => {
-    const st = j.running ? 'run' : j.last && !j.last.skipped ? (j.last.ok ? 'ok' : 'bad') : '';
-    const last = j.running ? 'running…' : j.last ? (j.last.skipped ? 'skipped' : j.last.ok ? 'ok' : 'failed') + ' · ' + ago(j.last.start) : 'never';
-    return el('tr', {},
-      el('td', {}, dot(st), el('strong', {textContent: j.name})),
-      el('td', {style: 'white-space:normal;min-width:180px'}, el('code', {textContent: j.schedule}), j.timezone ? el('div', {className: 'm', textContent: j.timezone}) : '',
-        j.condition ? el('div', {className: 'm', textContent: '⤷ ' + j.condition}) : ''),
-      el('td', {className: 'm'}, el('code', {textContent: j.target})),
-      el('td', {textContent: last, title: j.last && j.last.error || ''}),
-      el('td', {className: 'm', textContent: j.paused ? 'paused (' + j.paused + ')' : new Date(j.next).getFullYear() < 2000 ? 'never' : ago(j.next)}),
-      el('td', {}, el('div', {className: 'acts'},
-        el('button', {className: 'pri', textContent: 'Run now', onclick: () => act(j.name, 'run')}),
-        el('button', {textContent: j.paused ? 'Resume' : 'Pause', onclick: () => act(j.name, j.paused ? 'resume' : 'pause')}),
-        el('button', {textContent: 'Edit', onclick: () => openJob(j.name)}),
-        el('button', {textContent: 'History', onclick: () => { filter = j.name; refresh(); }}))));
-  }) : [el('tr', {}, el('td', {colSpan: 6, className: 'empty'},
-      el('p', {textContent: 'No jobs yet. Create one, or bring in an existing crontab.'}),
+    const st = jobStatus(j);
+    const row = el('div', {className: 'jrow'}); row.dataset.status = st;
+    const main = asButton(el('div', {className: 'jmain', title: 'Open uptime and history'},
+      el('div', {className: 'jname'}, el('strong', {textContent: j.name}), badge(st)), ...jobMeta(j)), () => openDetail(j.name), 'Open ' + j.name);
+    const when = el('div', {className: 'jwhen'},
+      el('div', {}, el('span', {className: 'm', textContent: 'Last '}), j.running ? 'running…' : j.last ? ago(j.last.start) : 'never'),
+      el('div', {}, el('span', {className: 'm', textContent: 'Next '}), nextText(j)));
+    row.append(main, when, jobActions(j));
+    return row;
+  }) : [el('div', {className: 'empty'},
+      el('p', {textContent: 'No jobs yet. Create one, or bring in an existing crontab or cronhop file.'}),
       el('button', {className: 'pri', textContent: 'Create a job', onclick: () => openJob()}), ' ',
-      el('button', {textContent: 'Import a crontab', onclick: openImport})))]));
+      el('button', {textContent: 'Import', onclick: openImport}))]));
 }
 function renderHist(h) {
-  $('htitle').textContent = filter ? 'Runs of ' + filter : 'Recent runs';
-  $('hall').hidden = !filter;
-  $('hist').replaceChildren(...(h.length ? h.map(r => el('tr', {className: 'click', tabIndex: 0, title: 'Show output', onclick: () => showLog(r), onkeydown: e => { if (e.key === 'Enter') showLog(r); }},
-      el('td', {textContent: new Date(r.start).toLocaleString()}),
-      el('td', {textContent: r.job}),
-      el('td', {}, dot(r.skipped ? '' : r.ok ? 'ok' : 'bad'), r.skipped ? 'skipped' : r.ok ? 'ok' : 'failed'),
-      el('td', {className: 'm', textContent: took(r)}),
-      el('td', {className: 'm', textContent: r.error || ''}))) : [el('tr', {}, el('td', {colSpan: 5, className: 'empty', textContent: 'No runs yet.'}))]));
+  $('hist').replaceChildren(...(h.length ? h.map(r => runRow(r, true)) : [el('div', {className: 'empty', textContent: 'No runs yet.'})]));
 }
 async function act(name, what) {
   try { await api('/api/jobs/' + encodeURIComponent(name) + '/' + what, 'POST'); setTimeout(refresh, 300); }
   catch (e) { if (e.message !== 'auth') alert(e.message); }
 }
-async function showLog(r) {
+
+// --- a job's page: uptime, stats and full history ---
+let detail = null, dRuns = [], dMore = false;
+async function openDetail(name) {
+  detail = name; dRuns = []; dMore = false;
+  $('listView').hidden = true; $('detailView').hidden = false; $('dhist').replaceChildren();
+  window.scrollTo(0, 0);
+  await renderDetail(true);
+  $('back').focus();
+}
+function closeDetail() { detail = null; $('detailView').hidden = true; $('listView').hidden = false; refresh(); }
+const upClass = p => p == null ? 'u-none' : p >= 99 ? 'u-good' : p >= 90 ? 'u-warn' : 'u-bad';
+const kpi = (label, value, cls = '', sub = '') => el('div', {className: 'kpi ' + cls}, el('div', {className: 'kl', textContent: label}), el('div', {className: 'kv2', textContent: value}), sub ? el('div', {className: 'ks', textContent: sub}) : '');
+async function renderDetail(reset) {
+  const name = detail;
+  const [jobs, s] = await Promise.all([api('/api/jobs'), api('/api/jobs/' + encodeURIComponent(name) + '/stats')]);
+  if (detail !== name) return;
+  const j = jobs.find(x => x.name === name);
+  if (!j) { closeDetail(); return; }
+  const st = jobStatus(j), x = s.stats;
+  $('dtitle').replaceChildren(el('h2', {className: 'dname', textContent: j.name}), badge(st));
+  $('dmeta').replaceChildren(...jobMeta(j));
+  $('dacts').replaceChildren(jobActions(j));
+  const pct = p => p == null ? '—' : p + '%';
+  $('kpis').replaceChildren(
+    kpi('Uptime 24 hours', pct(x.uptime['24h']), upClass(x.uptime['24h'])),
+    kpi('Uptime 7 days', pct(x.uptime['7d']), upClass(x.uptime['7d'])),
+    kpi('Uptime 30 days', pct(x.uptime['30d']), upClass(x.uptime['30d'])),
+    kpi('Runs, 30 days', String(x.runs), '', x.ok + ' ok · ' + x.failed + ' failed · ' + x.skipped + ' skipped'),
+    kpi('Average run', x.avg_ms ? fmtMs(x.avg_ms) : '—'),
+    kpi('Last success', x.last_ok ? ago(x.last_ok) : '—'),
+    kpi('Last failure', x.last_fail ? ago(x.last_fail) : 'none', x.last_fail ? '' : 'u-good'));
+  const bars = x.bars.map(b => {
+    const bs = b.skipped ? 'skipped' : b.ok ? 'ok' : 'failed';
+    const t = new Date(b.start).toLocaleString() + ' · ' + STATUS[bs] + ' · ' + fmtMs(b.ms) + (b.error ? ' · ' + b.error : '');
+    return el('span', {className: 'bar s-' + bs, title: t, ariaLabel: t});
+  });
+  while (bars.length < 60) bars.unshift(el('span', {className: 'bar empty', ariaHidden: 'true'}));
+  $('bars').replaceChildren(...bars);
+  $('dnext').replaceChildren(el('span', {className: 'm', textContent: 'Next runs: '}),
+    (s.next || []).length && !j.paused ? (s.next || []).map(fmt).join(' · ') : j.paused ? 'paused' : 'none scheduled');
+  // history: first load, or pick up new runs on refresh
+  const first = await api('/api/history?job=' + encodeURIComponent(name) + '&limit=' + Math.max(50, dRuns.length));
+  if (detail !== name) return;
+  if (reset || !dRuns.length || !first.length || first[0].start !== dRuns[0].start || first.length !== dRuns.length) {
+    dRuns = first; dMore = first.length === Math.max(50, dRuns.length) && first.length >= 50;
+    $('dhist').replaceChildren(...(dRuns.length ? dRuns.map(r => runRow(r, false)) : [el('div', {className: 'empty', textContent: 'No runs yet. Use Run now to try it.'})]));
+  }
+  $('dmore').hidden = !dMore;
+  $('dcount').textContent = dRuns.length ? dRuns.length + ' shown' : '';
+}
+async function loadMore() {
+  const name = detail, before = dRuns[dRuns.length - 1].start;
   try {
-    const b = await api('/api/log?job=' + encodeURIComponent(r.job) + '&file=' + encodeURIComponent(r.log));
-    $('ltitle').textContent = r.job + ' · ' + new Date(r.start).toLocaleString();
-    $('log').textContent = b.text || '(no output)';
-    $('logcard').hidden = false; $('logcard').scrollIntoView({behavior: 'smooth'});
+    const more = await api('/api/history?job=' + encodeURIComponent(name) + '&limit=50&before=' + encodeURIComponent(before));
+    if (detail !== name) return;
+    dRuns.push(...more); dMore = more.length === 50;
+    $('dhist').append(...more.map(r => runRow(r, false)));
+    $('dmore').hidden = !dMore; $('dcount').textContent = dRuns.length + ' shown';
   } catch (e) { if (e.message !== 'auth') alert(e.message); }
 }
 
@@ -652,10 +815,29 @@ async function openSettings() {
   $('uOut').textContent = '';
   try {
     const s = await api('/api/settings'); FS.notify.value = s.notify || ''; FS.check_updates.checked = s.check_updates;
+    setHDays(s.history_days); setHMB(s.history_mb); $('hOut').textContent = ''; showUsage();
     $('sInfo').textContent = 'Config file: ' + s.config; loadUpdate(false);
   } catch (e) { showErr(e, 'sErr'); }
   $('dSettings').showModal();
 }
+const setHDays = bindCustom(FS.hdays, FS.hdaysC), setHMB = bindCustom(FS.hmb, FS.hmbC);
+function saveSettings() {
+  const num = (sel, input) => { const v = customVal(sel, input); const n = parseInt(v, 10); if (sel.value === 'custom' && !(n > 0)) throw new Error('Enter a number above 0 for the history limit.'); return n || 0; };
+  return api('/api/settings', 'PUT', {notify: FS.notify.value.trim(), check_updates: FS.check_updates.checked,
+    history_days: num(FS.hdays, FS.hdaysC), history_mb: num(FS.hmb, FS.hmbC)});
+}
+async function showUsage(u) {
+  try {
+    u = u || (await api('/api/history/usage')).usage;
+    $('hUsage').textContent = 'History now uses ' + fmtBytes(u.bytes) + ': ' + u.runs.toLocaleString() + ' runs and ' + u.logs.toLocaleString() + ' outputs' +
+      (u.oldest ? ', the oldest from ' + new Date(u.oldest).toLocaleDateString() + '.' : '.');
+  } catch (e) { if (e.message !== 'auth') $('hUsage').textContent = e.message; }
+}
+$('hPrune').onclick = async () => {
+  $('sErr').textContent = ''; $('hOut').textContent = 'Cleaning up…';
+  try { await saveSettings(); const r = await api('/api/history/prune', 'POST'); $('hOut').textContent = 'Removed ' + r.removed + ' old items.'; showUsage(r.usage); }
+  catch (e) { $('hOut').textContent = ''; showErr(e, 'sErr'); }
+};
 $('sTest').onclick = async () => {
   $('sTestOut').textContent = 'Sending…';
   try { await api('/api/test-notify', 'POST', {url: FS.notify.value.trim()}); $('sTestOut').textContent = 'Sent. Check your channel.'; }
@@ -663,7 +845,7 @@ $('sTest').onclick = async () => {
 };
 fs.onsubmit = async e => {
   e.preventDefault();
-  try { await api('/api/settings', 'PUT', {notify: FS.notify.value.trim(), check_updates: FS.check_updates.checked}); $('dSettings').close(); } catch (e) { showErr(e, 'sErr'); }
+  try { await saveSettings(); $('dSettings').close(); } catch (e) { showErr(e, 'sErr'); }
 };
 
 // --- updates ---
@@ -702,8 +884,8 @@ function start() {
 }
 $('go').onclick = () => { token = $('tok').value.trim(); localStorage.setItem('cronhop-token', token); start(); };
 $('tok').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
-$('hall').onclick = () => { filter = ''; refresh(); };
-$('lclose').onclick = () => { $('logcard').hidden = true; };
+$('back').onclick = closeDetail;
+$('dmore').onclick = loadMore;
 if (token) { localStorage.setItem('cronhop-token', token); start(); } else showLogin();
 </script>
 </body>

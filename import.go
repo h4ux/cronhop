@@ -128,6 +128,8 @@ func parseImport(data []byte, target string, taken map[string]bool) (jobs []*Job
 	var file struct {
 		Notify       string `toml:"notify"`
 		CheckUpdates *bool  `toml:"check_updates"`
+		HistoryDays  *int   `toml:"history_days"`
+		HistoryMB    *int   `toml:"history_mb"`
 		Job          []*Job `toml:"job"`
 	}
 	md, err := toml.Decode(string(data), &file)
@@ -137,8 +139,8 @@ func parseImport(data []byte, target string, taken map[string]bool) (jobs []*Job
 	if u := md.Undecoded(); len(u) > 0 {
 		return nil, []string{fmt.Sprintf("unknown keys in the file: %v", u)}
 	}
-	if file.Notify != "" || file.CheckUpdates != nil {
-		warnings = append(warnings, "top-level settings in the file (notify, check_updates) were not imported; set them in Settings")
+	if file.Notify != "" || file.CheckUpdates != nil || file.HistoryDays != nil || file.HistoryMB != nil {
+		warnings = append(warnings, "top-level settings in the file (notify, check_updates, history limits) were not imported; set them in Settings")
 	}
 	for _, j := range file.Job {
 		j.notifyOwn = j.Notify
