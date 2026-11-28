@@ -49,6 +49,8 @@ On macOS, `brew services start cronhop` (or the install script) runs the menu ba
 - Each job shows its status (✓ ok, ✗ failed, ● running, ⏸ paused). Its submenu has Run now, Pause/Resume, Show last log and its 5 most recent runs.
 - An `!` next to the icon means a job is failing.
 
+Don't see the icon? Recent macOS versions can keep new menu bar items hidden. Open System Settings → Menu Bar and switch on **cronhop**.
+
 From a terminal, `cronhop open` (or just `cronhop`) opens the dashboard. The first time cronhop starts, it opens the dashboard by itself.
 
 The menu bar app serves the dashboard on `127.0.0.1:8787`, on this computer only. On Linux desktops the tray works on panels with tray support (KDE, XFCE, or GNOME with the AppIndicator extension).
