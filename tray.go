@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -21,9 +22,14 @@ type trayJob struct {
 	recent                 [recentSlots]*systray.MenuItem
 }
 
-// tray shows the menu bar app. It also schedules jobs and serves the web UI (if webAddr is set),
-// unless a service already schedules them, in which case it's a view and control panel only.
-func tray(path, webAddr string) error {
+// tray shows the menu bar app and serves the dashboard (on 127.0.0.1:8787 unless webAddr says otherwise).
+// It also schedules jobs, unless a service already does, in which case it's a view and control panel only.
+// fresh means the config was just created: the dashboard opens so a new user sees where to start.
+func tray(path, webAddr string, fresh bool) error {
+	if webAddr == "" {
+		webAddr, webAnyPort = "127.0.0.1:8787", true
+	}
+	os.Remove(webURLPath()) // so we never open a stale address
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -32,12 +38,23 @@ func tray(path, webAddr string) error {
 		}
 		close(done)
 	}()
-	systray.Run(func() { trayReady(ctx, path, webAddr) }, cancel)
+	if fresh {
+		go func() {
+			for i := 0; i < 50; i++ {
+				if u, err := dashboardURL(""); err == nil {
+					openPath(u)
+					return
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+		}()
+	}
+	systray.Run(func() { trayReady(ctx, path) }, cancel)
 	<-done // let running jobs finish and be recorded
 	return nil
 }
 
-func trayReady(ctx context.Context, path, webAddr string) {
+func trayReady(ctx context.Context, path string) {
 	if runtime.GOOS == "darwin" {
 		systray.SetTemplateIcon(renderIcon(44, true), renderIcon(44, true))
 	} else {
@@ -58,6 +75,18 @@ func trayReady(ctx context.Context, path, webAddr string) {
 		names = names[:0]
 		header = systray.AddMenuItem("cronhop", "")
 		header.Disable()
+		dash := func(view string) func() {
+			return func() {
+				if u, err := dashboardURL(view); err == nil {
+					openPath(u)
+				} else {
+					desktopNotify(err.Error())
+				}
+			}
+		}
+		onClick(stop, systray.AddMenuItem("Open cronhop…", "Jobs, history and settings"), dash(""))
+		onClick(stop, systray.AddMenuItem("New job…", ""), dash("new"))
+		onClick(stop, systray.AddMenuItem("Import crontab…", ""), dash("import"))
 		systray.AddSeparator()
 		for _, j := range jobs {
 			names = append(names, j.Name)
@@ -97,18 +126,8 @@ func trayReady(ctx context.Context, path, webAddr string) {
 				setPaused(j.Name, "manual", anyActive)
 			}
 		})
-		if webAddr != "" {
-			web := systray.AddMenuItem("Open web UI", "")
-			onClick(stop, web, func() {
-				tok, _ := webToken()
-				host := webAddr
-				if strings.HasPrefix(host, ":") || strings.HasPrefix(host, "0.0.0.0:") {
-					host = "127.0.0.1" + host[strings.LastIndex(host, ":"):]
-				}
-				openPath("http://" + host + "/#token=" + tok)
-			})
-		}
-		onClick(stop, systray.AddMenuItem("Edit jobs…", ""), func() { ensureConfig(path); openPath(path) })
+		onClick(stop, systray.AddMenuItem("Settings…", ""), dash("settings"))
+		onClick(stop, systray.AddMenuItem("Edit config file…", ""), func() { ensureConfig(path); openPath(path) })
 		onClick(stop, systray.AddMenuItem("Open logs folder", ""), func() { openPath(filepath.Join(stateDir(), "logs")) })
 		systray.AddSeparator()
 		onClick(stop, systray.AddMenuItem("Quit cronhop", ""), systray.Quit)

@@ -22,7 +22,10 @@ var version = "dev" // set at build time
 const usage = `cronhop: cron jobs for local, SSH and HTTP targets
 
 Usage:
-  cronhop tray [--web ADDR]       menu bar app (also schedules, unless a service already does)
+  cronhop open [new|import|settings]
+                                  open the dashboard in your browser (plain "cronhop" does too)
+  cronhop tray [--web ADDR]       menu bar app + dashboard on 127.0.0.1:8787
+                                  (also schedules, unless a service already does)
   cronhop daemon [--web ADDR]     run the scheduler in the foreground (servers, services)
                                   --web 127.0.0.1:8787 adds the web UI
   cronhop install [--web ADDR]    start at login/boot: launchd on macOS, systemd on Linux
@@ -45,6 +48,9 @@ Config: $CRONHOP_CONFIG or ~/.config/cronhop/jobs.toml
 
 func main() {
 	if len(os.Args) < 2 {
+		if openDashboard("") == nil { // plain `cronhop` opens the dashboard when it's running
+			return
+		}
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
@@ -86,11 +92,18 @@ func dispatch(cmd string, args []string) error {
 		if err != nil {
 			return err
 		}
+		_, statErr := os.Stat(path)
 		if err := ensureConfig(path); err != nil {
 			return err
 		}
 		stop() // the tray handles quitting itself
-		return tray(path, web)
+		return tray(path, web, os.IsNotExist(statErr))
+	case "open":
+		view := ""
+		if len(args) > 0 {
+			view = args[0]
+		}
+		return openDashboard(view)
 	case "install":
 		web, err := webFlag()
 		if err != nil {
@@ -191,6 +204,16 @@ func dispatch(cmd string, args []string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown command %q (try cronhop help)", cmd)
+}
+
+func openDashboard(view string) error {
+	u, err := dashboardURL(view)
+	if err != nil {
+		return err
+	}
+	openPath(u)
+	fmt.Println("Opened the cronhop dashboard. Not on a desktop? Open this address:\n" + u)
+	return nil
 }
 
 func findJob(path string, args []string) (*Job, error) {

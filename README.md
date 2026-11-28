@@ -41,25 +41,32 @@ curl -fsSL https://raw.githubusercontent.com/h4ux/cronhop/main/install.sh | sh -
 
 Remove the service with `cronhop uninstall` (your config and history are kept).
 
-## Menu bar
+## Dashboard and menu bar
 
-`cronhop tray` (started for you by the macOS installer) puts the grid icon in the menu bar: every job with its status (✓ ok, ✗ failed, ● running, ⏸ paused) and, per job, Run now, Pause/Resume, Show last log and its 5 most recent runs. An `!` appears next to the icon while a job is failing. On Linux it needs a panel with tray support (KDE, XFCE, or GNOME with the AppIndicator extension).
+On macOS, `brew services start cronhop` (or the install script) runs the menu bar app. Click the grid icon:
 
-If a cronhop service already schedules jobs, the tray only shows and controls them, so jobs never run twice.
+- **Open cronhop…** opens the dashboard in your browser: create, edit and delete jobs, with a live preview of the next run times; import a crontab by pasting it, from a URL, or from a server over SSH; run now, pause and resume; run history and each run's output; settings for alerts, with a test button.
+- Each job shows its status (✓ ok, ✗ failed, ● running, ⏸ paused). Its submenu has Run now, Pause/Resume, Show last log and its 5 most recent runs.
+- An `!` next to the icon means a job is failing.
 
-## Web UI
+From a terminal, `cronhop open` (or just `cronhop`) opens the dashboard. The first time cronhop starts, it opens the dashboard by itself.
+
+The menu bar app serves the dashboard on `127.0.0.1:8787`, on this computer only. On Linux desktops the tray works on panels with tray support (KDE, XFCE, or GNOME with the AppIndicator extension).
+
+### Dashboard on a server
 
 ```sh
-cronhop daemon --web 127.0.0.1:8787     # or: cronhop install --web 127.0.0.1:8787
-cronhop web-token                       # the access token
+cronhop install --web 127.0.0.1:8787    # or: cronhop daemon --web 127.0.0.1:8787
+cronhop open                            # prints the address with its token
 ```
 
-Open `http://127.0.0.1:8787/#token=<token>` for job status, run now, pause/resume, run history and logs. Every API call needs the token. It's plain HTTP, so keep it on localhost and reach it over an SSH tunnel (`ssh -L 8787:127.0.0.1:8787 server`), or put it behind an HTTPS reverse proxy.
+Every API call needs the token (`cronhop web-token`). Anyone with it can create jobs, which means running commands as that user, so keep it on localhost and reach it with an SSH tunnel (`ssh -L 8787:127.0.0.1:8787 server`), or put it behind an HTTPS reverse proxy.
 
 ## Use
 
 ```sh
-cronhop edit                 # creates ~/.config/cronhop/jobs.toml with examples
+cronhop open                 # the dashboard (plain `cronhop` does the same)
+cronhop edit                 # or edit ~/.config/cronhop/jobs.toml in $EDITOR
 cronhop list                 # jobs, last result, next run
 cronhop run db-backup        # run now (a test run; works even when paused)
 cronhop next db-backup       # preview the next 5 run times

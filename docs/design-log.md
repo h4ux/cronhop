@@ -48,6 +48,12 @@ Short records of decisions and why. Add new entries at the bottom.
 
 **D-023 Homebrew: a dedicated tap that updates itself.** `h4ux/homebrew-cronhop` gives a one-command install (`brew install h4ux/cronhop/cronhop`) without sharing a tap with unrelated projects. A scheduled workflow in the tap reads the latest cronhop release's `checksums.txt` and regenerates the formula, so the cronhop repo needs no cross-repo token. New releases reach brew within 6 hours, or right away by running the tap's `update` workflow. `brew services` runs the tray on macOS and the daemon on Linux.
 
+**D-024 The GUI is the dashboard, opened from the menu bar.** One UI for macOS and Linux, with no native toolkit. The tray serves it on 127.0.0.1:8787, or a free port if that one is taken, and writes the address to `web.url` so `cronhop open` and the menu can find it. A native settings window would mean a GUI framework per OS for the same forms.
+
+**D-025 Saving from the dashboard rewrites the config.** Creating, editing, deleting and importing jobs regenerates `jobs.toml` from the parsed jobs, so comments are lost. The previous file is kept as `jobs.toml.bak`, and the dashboard refuses to save over a config that doesn't parse, so a hand edit in progress is never clobbered. Pausing still goes to `paused.json` (D-015).
+
+**D-026 Web imports only from URLs and SSH.** The dashboard can import from pasted text, an http(s) URL, or `ssh://host`, never a local file path, so the API can't be used to read files on the machine.
+
 ## Not doing (yet)
 
 Web UI, settings window, editing remote crontabs, multi-user, secret storage, `@reboot`, status pages and badges, email alerts (use a webhook-to-email service).

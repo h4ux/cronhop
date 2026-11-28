@@ -1,0 +1,168 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/BurntSushi/toml"
+)
+
+// jobInput is a job as the dashboard sends and receives it.
+type jobInput struct {
+	Name       string            `json:"name"`
+	Schedule   string            `json:"schedule"`
+	Timezone   string            `json:"timezone"`
+	Target     string            `json:"target"`
+	Command    string            `json:"command"`
+	Method     string            `json:"method"`
+	Headers    map[string]string `json:"headers"`
+	Body       string            `json:"body"`
+	Timeout    string            `json:"timeout"`
+	OnMissed   string            `json:"on_missed"`
+	Notify     string            `json:"notify"`
+	PauseAfter int               `json:"pause_after"`
+}
+
+func (in jobInput) job() (*Job, error) {
+	j := &Job{Name: strings.TrimSpace(in.Name), Schedule: strings.TrimSpace(in.Schedule), Timezone: strings.TrimSpace(in.Timezone),
+		Target: strings.TrimSpace(in.Target), Command: in.Command, Method: in.Method, Body: in.Body,
+		OnMissed: in.OnMissed, Notify: strings.TrimSpace(in.Notify), PauseAfter: in.PauseAfter}
+	if len(in.Headers) > 0 {
+		j.Headers = in.Headers
+	}
+	if t := strings.TrimSpace(in.Timeout); t != "" {
+		d, err := time.ParseDuration(t)
+		if err != nil || d < 0 {
+			return nil, fmt.Errorf("timeout: use a duration like 30s, 10m or 2h")
+		}
+		j.Timeout = d
+	}
+	j.notifyOwn = j.Notify
+	if kind, _ := j.kind(); kind == "http" {
+		j.Command = ""
+	} else {
+		j.Method, j.Headers, j.Body = "", nil, ""
+	}
+	return j, j.validate()
+}
+
+func inputOf(j *Job) jobInput {
+	in := jobInput{Name: j.Name, Schedule: j.Schedule, Timezone: j.Timezone, Target: j.Target, Command: j.Command,
+		Headers: j.Headers, Body: j.Body, OnMissed: j.OnMissed, Notify: j.notifyOwn, PauseAfter: j.PauseAfter}
+	if kind, _ := j.kind(); kind == "http" {
+		in.Method = j.Method
+	}
+	if j.Timeout > 0 {
+		in.Timeout = fmtDuration(j.Timeout)
+	}
+	return in
+}
+
+// fmtDuration prints 30m instead of 30m0s.
+func fmtDuration(d time.Duration) string {
+	s := d.String()
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
+}
+
+func readGlobalNotify(path string) string {
+	var c struct {
+		Notify string `toml:"notify"`
+	}
+	toml.DecodeFile(path, &c)
+	return c.Notify
+}
+
+var configMu sync.Mutex
+
+// updateConfig loads the config, lets f change it, and saves it. It refuses to touch a config that doesn't parse,
+// so a hand edit in progress is never overwritten.
+func updateConfig(path string, f func(notify *string, jobs []*Job) ([]*Job, error)) error {
+	configMu.Lock()
+	defer configMu.Unlock()
+	jobs, err := loadConfig(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("the config file has an error, fix it first (%s): %w", path, err)
+	}
+	notify := readGlobalNotify(path)
+	if jobs, err = f(&notify, jobs); err != nil {
+		return err
+	}
+	if notify != "" && !isHTTP(notify) {
+		return errors.New("the alert webhook must be an http(s) URL")
+	}
+	seen := map[string]bool{}
+	for _, j := range jobs {
+		if seen[j.Name] {
+			return fmt.Errorf("there's already a job named %q", j.Name)
+		}
+		seen[j.Name] = true
+	}
+	return saveConfig(path, notify, jobs)
+}
+
+// saveConfig writes the config atomically and keeps the previous version as jobs.toml.bak.
+// Comments in the file aren't kept: the TOML is regenerated from the jobs.
+func saveConfig(path, notify string, jobs []*Job) error {
+	type fileJob struct {
+		Name       string            `toml:"name"`
+		Schedule   string            `toml:"schedule"`
+		Timezone   string            `toml:"timezone,omitempty"`
+		Target     string            `toml:"target"`
+		Command    string            `toml:"command,omitempty"`
+		Method     string            `toml:"method,omitempty"`
+		Headers    map[string]string `toml:"headers,omitempty"`
+		Body       string            `toml:"body,omitempty"`
+		Timeout    string            `toml:"timeout,omitempty"`
+		OnMissed   string            `toml:"on_missed,omitempty"`
+		Notify     string            `toml:"notify,omitempty"`
+		PauseAfter int               `toml:"pause_after,omitzero"`
+		Paused     bool              `toml:"paused,omitempty"`
+	}
+	var doc struct {
+		Notify string    `toml:"notify,omitempty"`
+		Job    []fileJob `toml:"job"`
+	}
+	doc.Notify = notify
+	for _, j := range jobs {
+		in := inputOf(j)
+		if in.Method == "GET" {
+			in.Method = ""
+		}
+		if in.OnMissed == "run-once" {
+			in.OnMissed = ""
+		}
+		doc.Job = append(doc.Job, fileJob{in.Name, in.Schedule, in.Timezone, in.Target, in.Command, in.Method, in.Headers,
+			in.Body, in.Timeout, in.OnMissed, in.Notify, in.PauseAfter, j.Paused})
+	}
+	var buf bytes.Buffer
+	buf.WriteString("# cronhop jobs. Edit here or in the dashboard (`cronhop open`).\n" +
+		"# Saving from the dashboard rewrites this file without comments; the previous version is kept in jobs.toml.bak.\n\n")
+	if err := toml.NewEncoder(&buf).Encode(doc); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	if old, err := os.ReadFile(path); err == nil {
+		if err := os.WriteFile(path+".bak", old, 0o600); err != nil {
+			return err
+		}
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}

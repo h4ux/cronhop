@@ -6,13 +6,13 @@
 <title>cronhop</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%232563EB'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='18' cy='24' r='4.5'/%3E%3Ccircle cx='30' cy='24' r='4.5'/%3E%3Ccircle cx='18' cy='36' r='4.5'/%3E%3Ccircle cx='30' cy='36' r='4.5'/%3E%3Ccircle cx='42' cy='36' r='4.5'/%3E%3Ccircle cx='18' cy='48' r='4.5'/%3E%3Ccircle cx='30' cy='48' r='4.5'/%3E%3Ccircle cx='42' cy='48' r='4.5'/%3E%3C/g%3E%3Ccircle cx='50' cy='14' r='6' fill='%23FDE047'/%3E%3C/svg%3E">
 <style>
-:root{--bg:#f7f7f8;--card:#fff;--fg:#111827;--mut:#6b7280;--line:#e5e7eb;--acc:#2563EB;--ok:#16a34a;--bad:#dc2626;--warn:#ca8a04}
-@media (prefers-color-scheme:dark){:root{--bg:#0b0d12;--card:#141821;--fg:#e5e7eb;--mut:#9ca3af;--line:#262b36}}
+:root{--bg:#f7f7f8;--card:#fff;--fg:#111827;--mut:#6b7280;--line:#e5e7eb;--acc:#2563EB;--ok:#16a34a;--bad:#dc2626;--warn:#ca8a04;--soft:#eff4ff}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0d12;--card:#141821;--fg:#e5e7eb;--mut:#9ca3af;--line:#262b36;--soft:#172036}}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;background:var(--bg);color:var(--fg)}
-header{display:flex;align-items:center;gap:10px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--card)}
+header{display:flex;align-items:center;gap:10px;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:1}
 header h1{font-size:18px;margin:0;font-weight:600;letter-spacing:-.02em}
-.sp{flex:1}.m{color:var(--mut)}#status{font-size:13px}
+.sp{flex:1}.m{color:var(--mut)}#status{font-size:13px;margin-right:8px}
 main{max-width:1100px;margin:24px auto;padding:0 24px;display:grid;gap:24px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .card h2{font-size:14px;margin:0;padding:12px 16px;border-bottom:1px solid var(--line);font-weight:600;display:flex;justify-content:space-between;align-items:center}
@@ -25,49 +25,151 @@ code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:var(--line)}
 .ok{background:var(--ok)}.bad{background:var(--bad)}.run{background:var(--warn);animation:p 1s infinite alternate}
 @keyframes p{to{opacity:.3}}
-button{font:inherit;font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
-button:hover{border-color:var(--mut)}button:focus-visible,input:focus-visible,tr:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button{font:inherit;font-size:13px;padding:5px 12px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button:hover{border-color:var(--mut)}
 button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
-.acts{display:flex;gap:6px;justify-content:flex-end}
+button.danger{color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.acts{display:flex;gap:6px;justify-content:flex-end}.acts button{font-size:12px;padding:4px 10px}
 tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
 pre{margin:0;padding:16px;max-height:420px;overflow:auto;font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all}
-.empty{padding:24px 16px;color:var(--mut);white-space:normal}
+.empty{padding:40px 16px;text-align:center;white-space:normal}
+.empty p{margin:0 0 14px;color:var(--mut)}
 #login{max-width:420px;margin:80px auto;padding:24px}
-input{font:inherit;width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);margin:8px 0 12px}
+input,select,textarea{font:inherit;width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+textarea{font:12px/1.5 ui-monospace,Menlo,monospace;min-height:64px;resize:vertical}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);padding:0;width:min(640px,94vw);max-height:90vh}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog form{display:flex;flex-direction:column;max-height:90vh}
+.dh{padding:16px 20px;border-bottom:1px solid var(--line);font-weight:600;font-size:16px}
+.db{padding:16px 20px;display:grid;gap:14px;overflow:auto}
+.df{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center}
+label.f{display:grid;gap:5px;font-size:13px;font-weight:500}
+label.f small,.hint{font-weight:400;color:var(--mut);font-size:12px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg label{flex:1;text-align:center;padding:7px 6px;cursor:pointer;font-size:13px;border-left:1px solid var(--line)}
+.seg label:first-child{border-left:0}
+.seg input{position:absolute;opacity:0;width:1px}
+.seg label:has(input:checked){background:var(--soft);color:var(--acc);font-weight:500}
+.seg label:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:-2px}
+.err{color:var(--bad);font-size:13px;margin:0}
+.preview{font-size:12px;color:var(--mut);margin:0}
+details summary{cursor:pointer;font-size:13px;font-weight:500}
+details[open] summary{margin-bottom:12px}
+.list{border:1px solid var(--line);border-radius:8px;max-height:200px;overflow:auto;font-size:12px}
+.list div{padding:6px 10px;border-bottom:1px solid var(--line)}.list div:last-child{border:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <header>
   <svg viewBox="0 0 64 64" width="28" height="28" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#2563EB"/><g fill="#fff"><circle cx="18" cy="24" r="4.5"/><circle cx="30" cy="24" r="4.5"/><circle cx="18" cy="36" r="4.5"/><circle cx="30" cy="36" r="4.5"/><circle cx="42" cy="36" r="4.5"/><circle cx="18" cy="48" r="4.5"/><circle cx="30" cy="48" r="4.5"/><circle cx="42" cy="48" r="4.5"/></g><circle cx="50" cy="14" r="6" fill="#FDE047"/></svg>
   <h1>cronhop</h1><span class="sp"></span><span id="status" class="m" aria-live="polite"></span>
+  <span id="topacts" hidden style="display:flex;gap:8px"><button id="bImport">Import</button><button id="bSettings">Settings</button><button id="bNew" class="pri">New job</button></span>
 </header>
 
 <div id="login" class="card" hidden>
-  <h2 style="border:0;padding:0 0 8px">Enter your web token</h2>
-  <p class="m">Run <code>cronhop web-token</code> on the machine running cronhop to see it.</p>
-  <input id="tok" type="password" autocomplete="off" aria-label="Web token">
-  <button class="pri" id="go">Open dashboard</button>
-  <p id="err" role="alert" style="color:var(--bad)"></p>
+  <h2 style="border:0;padding:0 0 8px">Enter your access token</h2>
+  <p class="m">Open the dashboard from the cronhop menu bar icon, run <code>cronhop open</code>, or run <code>cronhop web-token</code> on the machine running cronhop and paste it here.</p>
+  <input id="tok" type="password" autocomplete="off" aria-label="Access token">
+  <p></p><button class="pri" id="go">Open dashboard</button>
+  <p id="err" role="alert" class="err"></p>
 </div>
 
 <main id="app" hidden>
   <section class="card"><h2>Jobs</h2><div class="scroll"><table>
-    <thead><tr><th>Job</th><th>Schedule</th><th>Target</th><th>Last run</th><th>Next run</th><th><span class="sr">Actions</span></th></tr></thead>
+    <thead><tr><th>Job</th><th>Schedule</th><th>Runs on</th><th>Last run</th><th>Next run</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody id="jobs"></tbody></table></div></section>
   <section class="card"><h2><span id="htitle">Recent runs</span><button id="hall" hidden>Show all jobs</button></h2><div class="scroll"><table>
     <thead><tr><th>Started</th><th>Job</th><th>Result</th><th>Took</th><th>Error</th></tr></thead>
     <tbody id="hist"></tbody></table></div></section>
-  <section class="card" id="logcard" hidden><h2><span id="ltitle">Log</span><button id="lclose">Close</button></h2><pre id="log"></pre></section>
+  <section class="card" id="logcard" hidden><h2><span id="ltitle">Output</span><button id="lclose">Close</button></h2><pre id="log"></pre></section>
 </main>
+
+<dialog id="dJob" aria-labelledby="jTitle"><form method="dialog" id="fJob" novalidate>
+  <div class="dh" id="jTitle">New job</div>
+  <div class="db">
+    <label class="f">Name <input name="name" required placeholder="db-backup" autocomplete="off"><small>Letters, digits, dot, dash and underscore.</small></label>
+    <div class="f" role="radiogroup" aria-label="Where it runs"><div style="font-size:13px;font-weight:500;margin-bottom:5px">Runs on</div>
+      <div class="seg">
+        <label><input type="radio" name="kind" value="local" checked>This computer</label>
+        <label><input type="radio" name="kind" value="ssh">A server (SSH)</label>
+        <label><input type="radio" name="kind" value="http">A URL (HTTP)</label>
+      </div></div>
+    <div class="row" data-k="ssh"><label class="f">Server <input name="sshHost" placeholder="deploy@prod-1" autocomplete="off"><small>Uses your SSH config, keys and agent.</small></label>
+      <label class="f">Port <input name="sshPort" inputmode="numeric" placeholder="22"></label></div>
+    <label class="f" data-k="local ssh">Command <textarea name="command" placeholder="/opt/backup.sh --full"></textarea></label>
+    <div data-k="http" style="display:grid;gap:14px">
+      <div class="row" style="grid-template-columns:110px 1fr"><label class="f">Method <select name="method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option></select></label>
+        <label class="f">URL <input name="url" type="url" placeholder="https://api.example.com/rebuild"><small>For basic auth: https://user:pass@host/path</small></label></div>
+      <label class="f">Headers <textarea name="headers" placeholder="Content-Type: application/json"></textarea><small>One per line, Name: value</small></label>
+      <label class="f">Body <textarea name="body" placeholder='{"full": true}'></textarea></label>
+    </div>
+    <div class="row">
+      <label class="f">Schedule <select name="preset" aria-label="Schedule preset">
+        <option value="*/5 * * * *">Every 5 minutes</option><option value="*/15 * * * *">Every 15 minutes</option><option value="@hourly">Every hour</option>
+        <option value="0 3 * * *">Every day at 03:00</option><option value="0 9 * * 1-5">Weekdays at 09:00</option><option value="0 9 * * 1">Mondays at 09:00</option>
+        <option value="0 0 1 * *">First day of the month</option><option value="">Custom…</option></select></label>
+      <label class="f">Cron expression <input name="schedule" required placeholder="0 3 * * *" autocomplete="off"><small>Or @every 10m, @daily, @weekly</small></label>
+    </div>
+    <label class="f">Timezone <input name="timezone" list="zones" placeholder="System timezone" autocomplete="off"></label>
+    <p class="preview" id="jPreview" aria-live="polite"></p>
+    <details><summary>More options</summary><div style="display:grid;gap:14px">
+      <div class="row"><label class="f">Timeout <input name="timeout" placeholder="30m"><small>Stop the run after this long. Empty = no limit.</small></label>
+        <label class="f">If a run was missed (computer asleep or off) <select name="on_missed"><option value="run-once">Run it once on wake</option><option value="skip">Skip it</option></select></label></div>
+      <div class="row"><label class="f">Alert webhook <input name="notify" type="url" placeholder="Uses the default from Settings"><small>Slack, Discord, Telegram or any URL</small></label>
+        <label class="f">Auto-pause after failures in a row <input name="pause_after" type="number" min="0" placeholder="0 = never"></label></div>
+    </div></details>
+    <p class="err" id="jErr" role="alert"></p>
+  </div>
+  <div class="df"><button type="button" id="jDelete" class="danger" hidden>Delete job</button><span class="sp"></span><button type="button" data-close>Cancel</button><button class="pri" id="jSave">Save job</button></div>
+</form></dialog>
+<datalist id="zones"></datalist>
+
+<dialog id="dImport" aria-labelledby="iTitle"><form method="dialog" id="fImport" novalidate>
+  <div class="dh" id="iTitle">Import a crontab</div>
+  <div class="db">
+    <div class="seg" role="radiogroup" aria-label="Import from">
+      <label><input type="radio" name="from" value="text" checked>Paste</label>
+      <label><input type="radio" name="from" value="url">From a URL</label>
+      <label><input type="radio" name="from" value="ssh">From a server</label>
+    </div>
+    <label class="f" data-i="text">Crontab lines <textarea name="text" style="min-height:140px" placeholder="*/5 * * * * /opt/backup.sh&#10;@daily curl -s https://example.com/ping"></textarea><small>Tip: run <code>crontab -l</code> and paste the output.</small></label>
+    <label class="f" data-i="url">URL <input name="url" type="url" placeholder="https://example.com/jobs.cron"></label>
+    <label class="f" data-i="ssh">Server <input name="ssh" placeholder="deploy@prod-1"><small>Reads that server's <code>crontab -l</code>. The jobs then run on that server.</small></label>
+    <label class="f" data-i="text url">Run the jobs on <input name="target" placeholder="This computer (or ssh://user@host)"></label>
+    <div id="iOut" hidden><div class="hint" id="iSummary" style="margin-bottom:6px"></div><div class="list" id="iList"></div></div>
+    <p class="err" id="iErr" role="alert"></p>
+  </div>
+  <div class="df"><span class="sp"></span><button type="button" data-close>Cancel</button><button type="button" id="iPreview">Preview</button><button class="pri" id="iDo" disabled>Import</button></div>
+</form></dialog>
+
+<dialog id="dSettings" aria-labelledby="sTitle"><form method="dialog" id="fSettings" novalidate>
+  <div class="dh" id="sTitle">Settings</div>
+  <div class="db">
+    <label class="f">Default alert webhook <input name="notify" type="url" placeholder="https://hooks.slack.com/services/…"><small>Gets a message when a job starts failing, recovers, or is auto-paused. Works with Slack, Discord and Telegram (<code>…/sendMessage?chat_id=…</code>). Desktop notifications are always on.</small></label>
+    <div><button type="button" id="sTest">Send a test alert</button> <span id="sTestOut" class="hint" aria-live="polite"></span></div>
+    <p class="hint" id="sInfo"></p>
+    <p class="err" id="sErr" role="alert"></p>
+  </div>
+  <div class="df"><span class="sp"></span><button type="button" data-close>Cancel</button><button class="pri">Save</button></div>
+</form></dialog>
 
 <script>
 const $ = id => document.getElementById(id);
-let token = new URLSearchParams(location.hash.slice(1)).get('token') || localStorage.getItem('cronhop-token') || '';
+const hp = new URLSearchParams(location.hash.slice(1));
+let token = hp.get('token') || localStorage.getItem('cronhop-token') || '';
+const startView = hp.get('view');
 if (location.hash) history.replaceState(null, '', location.pathname); // keep the token out of the address bar
-let filter = '', timer;
+let filter = '', timer, editing = null;
 
-async function api(path, method = 'GET') {
-  const r = await fetch(path, {method, headers: {Authorization: 'Bearer ' + token}});
+async function api(path, method = 'GET', body) {
+  const opts = {method, headers: {Authorization: 'Bearer ' + token}};
+  if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  const r = await fetch(path, opts);
   if (r.status === 401) { showLogin('That token is not valid.'); throw new Error('auth'); }
   const b = await r.json();
   if (!r.ok) throw new Error(b.error || r.statusText);
@@ -81,6 +183,8 @@ function ago(t) {
 }
 function took(r) { const ms = new Date(r.end) - new Date(r.start); return ms < 1000 ? ms + 'ms' : ms < 60000 ? (ms / 1000).toFixed(1) + 's' : Math.floor(ms / 60000) + 'm ' + Math.round(ms % 60000 / 1000) + 's'; }
 const dot = cls => el('span', {className: 'dot ' + cls, ariaHidden: 'true'});
+const fmt = t => new Date(t).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+const showErr = (e, where) => { if (e.message !== 'auth') $(where).textContent = e.message; };
 
 async function refresh() {
   try {
@@ -102,21 +206,22 @@ function renderJobs(jobs) {
       el('td', {}, el('div', {className: 'acts'},
         el('button', {className: 'pri', textContent: 'Run now', onclick: () => act(j.name, 'run')}),
         el('button', {textContent: j.paused ? 'Resume' : 'Pause', onclick: () => act(j.name, j.paused ? 'resume' : 'pause')}),
+        el('button', {textContent: 'Edit', onclick: () => openJob(j.name)}),
         el('button', {textContent: 'History', onclick: () => { filter = j.name; refresh(); }}))));
-  }) : [el('tr', {}, el('td', {colSpan: 6, className: 'empty', textContent: 'No jobs yet. Add some with cronhop edit or cronhop import.'}))]));
+  }) : [el('tr', {}, el('td', {colSpan: 6, className: 'empty'},
+      el('p', {textContent: 'No jobs yet. Create one, or bring in an existing crontab.'}),
+      el('button', {className: 'pri', textContent: 'Create a job', onclick: () => openJob()}), ' ',
+      el('button', {textContent: 'Import a crontab', onclick: openImport})))]));
 }
 function renderHist(h) {
   $('htitle').textContent = filter ? 'Runs of ' + filter : 'Recent runs';
   $('hall').hidden = !filter;
-  $('hist').replaceChildren(...(h.length ? h.map(r => {
-    const tr = el('tr', {className: 'click', tabIndex: 0, title: 'Show output', onclick: () => showLog(r), onkeydown: e => { if (e.key === 'Enter') showLog(r); }},
+  $('hist').replaceChildren(...(h.length ? h.map(r => el('tr', {className: 'click', tabIndex: 0, title: 'Show output', onclick: () => showLog(r), onkeydown: e => { if (e.key === 'Enter') showLog(r); }},
       el('td', {textContent: new Date(r.start).toLocaleString()}),
       el('td', {textContent: r.job}),
       el('td', {}, dot(r.ok ? 'ok' : 'bad'), r.ok ? 'ok' : 'failed'),
       el('td', {className: 'm', textContent: took(r)}),
-      el('td', {className: 'm', textContent: r.error || ''}));
-    return tr;
-  }) : [el('tr', {}, el('td', {colSpan: 5, className: 'empty', textContent: 'No runs yet.'}))]));
+      el('td', {className: 'm', textContent: r.error || ''}))) : [el('tr', {}, el('td', {colSpan: 5, className: 'empty', textContent: 'No runs yet.'}))]));
 }
 async function act(name, what) {
   try { await api('/api/jobs/' + encodeURIComponent(name) + '/' + what, 'POST'); setTimeout(refresh, 300); }
@@ -130,14 +235,140 @@ async function showLog(r) {
     $('logcard').hidden = false; $('logcard').scrollIntoView({behavior: 'smooth'});
   } catch (e) { if (e.message !== 'auth') alert(e.message); }
 }
-function showLogin(msg) { clearInterval(timer); $('app').hidden = true; $('login').hidden = false; $('err').textContent = msg || ''; $('tok').focus(); }
-function start() { $('login').hidden = true; $('app').hidden = false; refresh(); clearInterval(timer); timer = setInterval(refresh, 5000); }
+
+// --- job form ---
+const fj = $('fJob'), F = fj.elements;
+function setKind(k) {
+  fj.querySelectorAll('[data-k]').forEach(n => n.hidden = !n.dataset.k.split(' ').includes(k));
+  fj.querySelector(`input[name=kind][value=${k}]`).checked = true;
+}
+fj.addEventListener('change', e => {
+  if (e.target.name === 'kind') setKind(e.target.value);
+  if (e.target.name === 'preset') { if (e.target.value) { F.schedule.value = e.target.value; preview(); } else F.schedule.focus(); }
+});
+let pt;
+F.schedule.oninput = F.timezone.oninput = () => { syncPreset(); clearTimeout(pt); pt = setTimeout(preview, 250); };
+function syncPreset() { const o = [...F.preset.options].find(o => o.value === F.schedule.value.trim()); F.preset.value = o ? o.value : ''; }
+async function preview() {
+  const p = $('jPreview');
+  if (!F.schedule.value.trim()) { p.textContent = ''; return; }
+  try { const n = await api('/api/schedule-preview', 'POST', {schedule: F.schedule.value, timezone: F.timezone.value}); p.textContent = 'Next runs: ' + n.slice(0, 3).map(fmt).join(' · '); p.style.color = ''; }
+  catch (e) { if (e.message !== 'auth') { p.textContent = e.message; p.style.color = 'var(--bad)'; } }
+}
+async function openJob(name) {
+  fj.reset(); $('jErr').textContent = ''; $('jPreview').textContent = ''; editing = name || null;
+  $('jTitle').textContent = name ? 'Edit ' + name : 'New job'; $('jDelete').hidden = !name;
+  fj.querySelector('details').open = false;
+  let j = {schedule: '0 3 * * *', target: 'local'};
+  if (name) { try { j = await api('/api/jobs/' + encodeURIComponent(name) + '/config'); } catch (e) { alert(e.message); return; } }
+  F.name.value = j.name || ''; F.schedule.value = j.schedule; F.timezone.value = j.timezone || '';
+  F.command.value = j.command || ''; F.timeout.value = j.timeout || ''; F.on_missed.value = j.on_missed || 'run-once';
+  F.notify.value = j.notify || ''; F.pause_after.value = j.pause_after || '';
+  const t = j.target || 'local';
+  if (t.startsWith('ssh://')) {
+    const u = new URL(t.replace(/^ssh:/, 'http:'));
+    F.sshHost.value = (u.username ? decodeURIComponent(u.username) + '@' : '') + u.hostname; F.sshPort.value = u.port; setKind('ssh');
+  } else if (/^https?:/.test(t)) {
+    F.url.value = t; F.method.value = j.method || 'GET'; F.body.value = j.body || '';
+    F.headers.value = Object.entries(j.headers || {}).map(([k, v]) => k + ': ' + v).join('\n'); setKind('http');
+  } else setKind('local');
+  if (j.timeout || j.notify || j.pause_after || j.on_missed === 'skip') fj.querySelector('details').open = true;
+  syncPreset(); preview(); $('dJob').showModal(); F.name.focus();
+}
+fj.onsubmit = async e => {
+  e.preventDefault(); $('jErr').textContent = '';
+  const k = F.kind.value, body = {name: F.name.value.trim(), schedule: F.schedule.value.trim(), timezone: F.timezone.value.trim(),
+    timeout: F.timeout.value.trim(), on_missed: F.on_missed.value, notify: F.notify.value.trim(), pause_after: +F.pause_after.value || 0, command: F.command.value};
+  if (!body.name) return $('jErr').textContent = 'Give the job a name.';
+  if (!body.schedule) return $('jErr').textContent = 'Choose a schedule.';
+  if (k === 'local') body.target = 'local';
+  if (k === 'ssh') {
+    const h = F.sshHost.value.trim().replace(/^ssh:\/\//, '');
+    if (!h) return $('jErr').textContent = 'Enter the server, like deploy@prod-1.';
+    body.target = 'ssh://' + h + (F.sshPort.value.trim() ? ':' + F.sshPort.value.trim() : '');
+  }
+  if (k !== 'http' && !body.command.trim()) return $('jErr').textContent = 'Enter the command to run.';
+  if (k === 'http') {
+    body.target = F.url.value.trim(); body.method = F.method.value; body.body = F.body.value; body.command = '';
+    if (!/^https?:\/\/./.test(body.target)) return $('jErr').textContent = 'Enter a URL starting with http:// or https://.';
+    body.headers = {};
+    for (const line of F.headers.value.split('\n')) {
+      if (!line.trim()) continue;
+      const i = line.indexOf(':');
+      if (i < 1) return $('jErr').textContent = 'Headers need the form Name: value.';
+      body.headers[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+    }
+  }
+  $('jSave').disabled = true;
+  try { await api('/api/jobs/' + encodeURIComponent(editing || body.name), 'PUT', body); $('dJob').close(); refresh(); }
+  catch (e) { showErr(e, 'jErr'); }
+  finally { $('jSave').disabled = false; }
+};
+$('jDelete').onclick = async () => {
+  if (!confirm('Delete the job "' + editing + '"? Its run history is kept.')) return;
+  try { await api('/api/jobs/' + encodeURIComponent(editing), 'DELETE'); $('dJob').close(); refresh(); } catch (e) { showErr(e, 'jErr'); }
+};
+
+// --- import ---
+const fi = $('fImport'), FI = fi.elements;
+function setFrom(v) { fi.querySelectorAll('[data-i]').forEach(n => n.hidden = !n.dataset.i.split(' ').includes(v)); $('iOut').hidden = true; $('iDo').disabled = true; }
+fi.addEventListener('change', e => { if (e.target.name === 'from') setFrom(e.target.value); else { $('iOut').hidden = true; $('iDo').disabled = true; } });
+fi.addEventListener('input', () => { $('iDo').disabled = true; });
+function openImport() { fi.reset(); setFrom('text'); $('iErr').textContent = ''; $('dImport').showModal(); }
+function importBody(preview) {
+  const from = FI.from.value, b = {preview, target: FI.target.value.trim()};
+  if (from === 'text') b.text = FI.text.value;
+  if (from === 'url') b.source = FI.url.value.trim();
+  if (from === 'ssh') { b.source = 'ssh://' + FI.ssh.value.trim().replace(/^ssh:\/\//, ''); b.target = ''; }
+  return b;
+}
+$('iPreview').onclick = async () => {
+  $('iErr').textContent = ''; $('iPreview').disabled = true;
+  try {
+    const r = await api('/api/import', 'POST', importBody(true));
+    $('iSummary').textContent = r.jobs.length + ' job' + (r.jobs.length === 1 ? '' : 's') + ' to import' + (r.warnings && r.warnings.length ? ', ' + r.warnings.length + ' line(s) skipped' : '');
+    $('iList').replaceChildren(...r.jobs.map(j => el('div', {}, el('strong', {textContent: j.name}), '  ', el('code', {textContent: j.schedule + '  ' + j.command}), el('span', {className: 'm', textContent: '  on ' + j.target}))),
+      ...(r.warnings || []).map(w => el('div', {className: 'm', textContent: w})));
+    $('iOut').hidden = false; $('iDo').disabled = !r.jobs.length; $('iDo').textContent = 'Import ' + r.jobs.length + ' job' + (r.jobs.length === 1 ? '' : 's');
+  } catch (e) { showErr(e, 'iErr'); }
+  finally { $('iPreview').disabled = false; }
+};
+fi.onsubmit = async e => {
+  e.preventDefault(); $('iDo').disabled = true;
+  try { await api('/api/import', 'POST', importBody(false)); $('dImport').close(); refresh(); } catch (e) { showErr(e, 'iErr'); $('iDo').disabled = false; }
+};
+
+// --- settings ---
+const fs = $('fSettings'), FS = fs.elements;
+async function openSettings() {
+  fs.reset(); $('sErr').textContent = ''; $('sTestOut').textContent = '';
+  try { const s = await api('/api/settings'); FS.notify.value = s.notify || ''; $('sInfo').textContent = 'cronhop ' + s.version + ' · config file: ' + s.config; } catch (e) { showErr(e, 'sErr'); }
+  $('dSettings').showModal();
+}
+$('sTest').onclick = async () => {
+  $('sTestOut').textContent = 'Sending…';
+  try { await api('/api/test-notify', 'POST', {url: FS.notify.value.trim()}); $('sTestOut').textContent = 'Sent. Check your channel.'; }
+  catch (e) { $('sTestOut').textContent = ''; showErr(e, 'sErr'); }
+};
+fs.onsubmit = async e => {
+  e.preventDefault();
+  try { await api('/api/settings', 'PUT', {notify: FS.notify.value.trim()}); $('dSettings').close(); } catch (e) { showErr(e, 'sErr'); }
+};
+
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+$('bNew').onclick = () => openJob(); $('bImport').onclick = openImport; $('bSettings').onclick = openSettings;
+try { $('zones').replaceChildren(...Intl.supportedValuesOf('timeZone').map(z => el('option', {value: z}))); } catch {}
+
+function showLogin(msg) { clearInterval(timer); $('app').hidden = true; $('topacts').hidden = true; $('login').hidden = false; $('err').textContent = msg || ''; $('tok').focus(); }
+function start() {
+  $('login').hidden = true; $('app').hidden = false; $('topacts').hidden = false; refresh(); clearInterval(timer); timer = setInterval(refresh, 5000);
+  if (startView === 'new') openJob(); else if (startView === 'import') openImport(); else if (startView === 'settings') openSettings();
+}
 $('go').onclick = () => { token = $('tok').value.trim(); localStorage.setItem('cronhop-token', token); start(); };
 $('tok').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
 $('hall').onclick = () => { filter = ''; refresh(); };
 $('lclose').onclick = () => { $('logcard').hidden = true; };
 if (token) { localStorage.setItem('cronhop-token', token); start(); } else showLogin();
 </script>
-<style>.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}</style>
 </body>
 </html>

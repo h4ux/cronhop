@@ -33,7 +33,8 @@ type Job struct {
 	Notify     string `toml:"notify"`      // webhook URL for failure/recovery alerts; defaults to the top-level notify
 	PauseAfter int    `toml:"pause_after"` // auto-pause after this many failures in a row; 0 = never
 
-	sched cron.Schedule
+	sched     cron.Schedule
+	notifyOwn string // notify as written for this job, before the top-level default; what gets saved
 }
 
 var (
@@ -58,6 +59,7 @@ func loadConfig(path string) ([]*Job, error) {
 		return nil, errors.New("notify must be an http(s) URL")
 	}
 	for _, j := range c.Job {
+		j.notifyOwn = j.Notify
 		if j.Notify == "" {
 			j.Notify = c.Notify
 		}
