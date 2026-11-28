@@ -33,6 +33,9 @@ type Job struct {
 	Notify     string `toml:"notify"`      // webhook URL for failure/recovery alerts; defaults to the top-level notify
 	PauseAfter int    `toml:"pause_after"` // auto-pause after this many failures in a row; 0 = never
 
+	Rules []*Rule `toml:"rule"` // smart schedules, in addition to (or instead of) schedule
+	When  *When   `toml:"when"` // check step: run only if its condition holds
+
 	sched     cron.Schedule
 	notifyOwn string // notify as written for this job, before the top-level default; what gets saved
 }
@@ -78,18 +81,42 @@ func (j *Job) validate() error {
 	if !nameRe.MatchString(j.Name) {
 		return errors.New("name must use only letters, digits, '.', '_' or '-'")
 	}
-	spec := j.Schedule
+	loc := time.Local
 	if j.Timezone != "" {
-		if strings.Contains(spec, "TZ=") {
-			return errors.New("set the timezone with either timezone or CRON_TZ=, not both")
+		var err error
+		if loc, err = time.LoadLocation(j.Timezone); err != nil {
+			return fmt.Errorf("timezone: %w", err)
 		}
-		spec = "CRON_TZ=" + j.Timezone + " " + spec
 	}
-	s, err := parser.Parse(spec)
-	if err != nil {
-		return fmt.Errorf("schedule: %w", err)
+	var ms multiSchedule
+	if strings.TrimSpace(j.Schedule) != "" {
+		spec := j.Schedule
+		if j.Timezone != "" {
+			if strings.Contains(spec, "TZ=") {
+				return errors.New("set the timezone with either timezone or CRON_TZ=, not both")
+			}
+			spec = "CRON_TZ=" + j.Timezone + " " + spec
+		}
+		s, err := parser.Parse(spec)
+		if err != nil {
+			return fmt.Errorf("schedule: %w", err)
+		}
+		ms.cron = s
+	} else if len(j.Rules) == 0 {
+		return errors.New("add a schedule or at least one rule")
 	}
-	j.sched = s
+	for i, r := range j.Rules {
+		if err := r.parse(loc); err != nil {
+			return fmt.Errorf("rule %d: %w", i+1, err)
+		}
+	}
+	ms.rules = j.Rules
+	j.sched = ms
+	if j.When != nil {
+		if err := j.When.validate(); err != nil {
+			return err
+		}
+	}
 	if j.Notify != "" && !isHTTP(j.Notify) {
 		return errors.New("notify must be an http(s) URL")
 	}
@@ -111,11 +138,22 @@ func (j *Job) validate() error {
 		return err
 	}
 	if kind != "http" {
-		if strings.TrimSpace(j.Command) == "" {
+		// the job's command may be left empty only if every run comes from a rule with its own command
+		needCmd := j.Schedule != ""
+		for _, r := range j.Rules {
+			needCmd = needCmd || r.Command == ""
+		}
+		if needCmd && strings.TrimSpace(j.Command) == "" {
 			return errors.New("command is required")
 		}
 		if j.Method != "" || j.Headers != nil || j.Body != "" {
 			return errors.New("method, headers and body only apply to http targets")
+		}
+	} else {
+		for _, r := range j.Rules {
+			if r.Command != "" {
+				return errors.New("rules can't have their own command when the job calls a URL")
+			}
 		}
 	}
 	j.Method = strings.ToUpper(j.Method)

@@ -62,6 +62,26 @@ details[open] summary{margin-bottom:12px}
 .list div{padding:6px 10px;border-bottom:1px solid var(--line)}.list div:last-child{border:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 [hidden]{display:none!important}
+fieldset.sec{border:1px solid var(--line);border-radius:10px;padding:12px 14px 14px;margin:0;display:grid;gap:12px;min-width:0}
+fieldset.sec legend{font-size:13px;font-weight:600;padding:0 6px}
+.chk{display:inline-flex;gap:6px;align-items:center;cursor:pointer}.chk input{width:auto}
+.stack{display:grid;gap:12px}
+.lbl{font-size:13px;font-weight:500}
+.hdrs{display:grid;gap:6px}
+.hdr{display:grid;grid-template-columns:1fr 1.4fr auto;gap:6px}
+.hdr button,.rm{padding:4px 9px}
+button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashed}
+.rule{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px;background:var(--bg)}
+.rule .top{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:600;color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips label{display:inline-flex;gap:4px;align-items:center;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;cursor:pointer}
+.chips input{width:auto;margin:0}
+.times{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.times input{width:110px}
+.preview{font-size:12px;color:var(--mut)}.preview ol{margin:4px 0 0;padding-left:18px}
+.result{border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px;display:grid;gap:8px;background:var(--bg)}
+.badge{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600}
+.badge.yes{background:#dcfce7;color:#166534}.badge.no{background:#fee2e2;color:#991b1b}
+@media (prefers-color-scheme:dark){.badge.yes{background:#14532d;color:#bbf7d0}.badge.no{background:#7f1d1d;color:#fecaca}}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font:12px ui-monospace,Menlo,monospace}.kv span:nth-child(odd){color:var(--mut)}
 </style>
 </head>
 <body>
@@ -93,41 +113,95 @@ details[open] summary{margin-bottom:12px}
   <div class="dh" id="jTitle">New job</div>
   <div class="db">
     <label class="f">Name <input name="name" required placeholder="db-backup" autocomplete="off"><small>Letters, digits, dot, dash and underscore.</small></label>
-    <div class="f" role="radiogroup" aria-label="Where it runs"><div style="font-size:13px;font-weight:500;margin-bottom:5px">Runs on</div>
-      <div class="seg">
+
+    <fieldset class="sec"><legend>What it runs</legend>
+      <div class="seg" role="radiogroup" aria-label="Runs on">
         <label><input type="radio" name="kind" value="local" checked>This computer</label>
         <label><input type="radio" name="kind" value="ssh">A server (SSH)</label>
         <label><input type="radio" name="kind" value="http">A URL (HTTP)</label>
-      </div></div>
-    <div class="row" data-k="ssh"><label class="f">Server <input name="sshHost" placeholder="deploy@prod-1" autocomplete="off"><small>Uses your SSH config, keys and agent.</small></label>
-      <label class="f">Port <input name="sshPort" inputmode="numeric" placeholder="22"></label></div>
-    <label class="f" data-k="local ssh">Command <textarea name="command" placeholder="/opt/backup.sh --full"></textarea></label>
-    <div data-k="http" style="display:grid;gap:14px">
-      <div class="row" style="grid-template-columns:110px 1fr"><label class="f">Method <select name="method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option></select></label>
-        <label class="f">URL <input name="url" type="url" placeholder="https://api.example.com/rebuild"><small>For basic auth: https://user:pass@host/path</small></label></div>
-      <label class="f">Headers <textarea name="headers" placeholder="Content-Type: application/json"></textarea><small>One per line, Name: value</small></label>
-      <label class="f">Body <textarea name="body" placeholder='{"full": true}'></textarea></label>
-    </div>
-    <div class="row">
-      <label class="f">Schedule <select name="preset" aria-label="Schedule preset">
-        <option value="*/5 * * * *">Every 5 minutes</option><option value="*/15 * * * *">Every 15 minutes</option><option value="@hourly">Every hour</option>
-        <option value="0 3 * * *">Every day at 03:00</option><option value="0 9 * * 1-5">Weekdays at 09:00</option><option value="0 9 * * 1">Mondays at 09:00</option>
-        <option value="0 0 1 * *">First day of the month</option><option value="">Custom…</option></select></label>
-      <label class="f">Cron expression <input name="schedule" required placeholder="0 3 * * *" autocomplete="off"><small>Or @every 10m, @daily, @weekly</small></label>
-    </div>
-    <label class="f">Timezone <input name="timezone" list="zones" placeholder="System timezone" autocomplete="off"></label>
-    <p class="preview" id="jPreview" aria-live="polite"></p>
-    <details><summary>More options</summary><div style="display:grid;gap:14px">
-      <div class="row"><label class="f">Timeout <input name="timeout" placeholder="30m"><small>Stop the run after this long. Empty = no limit.</small></label>
+      </div>
+      <div class="row" data-k="ssh"><label class="f">Server <input name="sshHost" list="hosts" placeholder="deploy@prod-1" autocomplete="off"><small>Uses your SSH config, keys and agent.</small></label>
+        <label class="f">Port <input name="sshPort" inputmode="numeric" list="ports" placeholder="22"></label></div>
+      <label class="f" data-k="local ssh">Command <textarea name="command" placeholder="/opt/backup.sh --full"></textarea><small id="varHint" hidden>Use values from the check as {{name}}; they're safely quoted.</small></label>
+      <div data-k="http" class="stack">
+        <div class="row" style="grid-template-columns:120px 1fr"><label class="f">Method <select name="method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option></select></label>
+          <label class="f">URL <input name="url" type="url" placeholder="https://api.example.com/rebuild"><small>Basic auth: https://user:pass@host/path</small></label></div>
+        <div class="f"><span class="lbl">Headers</span><div class="hdrs" id="jHeaders"></div><button type="button" class="add" data-addhdr="jHeaders">+ Add header</button></div>
+        <label class="f">Body <textarea name="body" placeholder='{"full": true}'></textarea></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="sec"><legend>When it runs</legend>
+      <div class="seg" role="radiogroup" aria-label="Schedule type">
+        <label><input type="radio" name="smode" value="cron" checked>Simple schedule</label>
+        <label><input type="radio" name="smode" value="rules">Smart rules</label>
+      </div>
+      <div class="row" data-s="cron">
+        <label class="f">Repeat <select name="preset"><option value="* * * * *">Every minute</option><option value="*/5 * * * *">Every 5 minutes</option><option value="*/15 * * * *">Every 15 minutes</option><option value="*/30 * * * *">Every 30 minutes</option><option value="@hourly">Every hour</option><option value="0 */3 * * *">Every 3 hours</option><option value="0 3 * * *">Every day at 03:00</option><option value="0 9 * * 1-5">Weekdays at 09:00</option><option value="0 10 * * 6,0">Weekends at 10:00</option><option value="0 9 * * 1">Mondays at 09:00</option><option value="0 0 1 * *">First day of the month</option><option value="">Custom…</option></select></label>
+        <label class="f">Cron expression <input name="schedule" placeholder="0 3 * * *" autocomplete="off"><small>Or @every 10m, @daily, @weekly</small></label>
+      </div>
+      <div data-s="rules" class="stack">
+        <p class="hint" style="margin:0">Each rule picks days and times. Rules add up: for example weekdays every hour, plus weekends and the last day of the month every 3 hours. Each rule can run the job's command or its own.</p>
+        <div id="rules" class="stack"></div>
+        <button type="button" class="add" id="addRule">+ Add rule</button>
+        <p class="hint" id="keepCron" hidden></p>
+      </div>
+      <label class="f">Timezone <input name="timezone" list="zones" placeholder="System timezone" autocomplete="off"></label>
+      <div class="preview" id="jPreview" aria-live="polite"></div>
+    </fieldset>
+
+    <fieldset class="sec"><legend><label class="chk"><input type="checkbox" name="useCheck"> Only run if a check passes (flow)</label></legend>
+      <div id="checkBox" class="stack" hidden>
+        <p class="hint" style="margin:0">Before each run, cronhop runs this check and looks at the result. The job runs only if the condition holds; otherwise the run is recorded as skipped. Values you pick become {{variables}} for the job.</p>
+        <div class="seg" role="radiogroup" aria-label="Check with">
+          <label><input type="radio" name="ckind" value="http" checked>Call a URL</label>
+          <label><input type="radio" name="ckind" value="local">Command here</label>
+          <label><input type="radio" name="ckind" value="ssh">Command on a server</label>
+        </div>
+        <div data-c="http" class="stack">
+          <div class="row" style="grid-template-columns:120px 1fr"><label class="f">Method <select name="cmethod"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option></select></label>
+            <label class="f">URL <input name="curl" type="url" placeholder="https://api.example.com/status"></label></div>
+          <div class="f"><span class="lbl">Headers</span><div class="hdrs" id="cHeaders"></div><button type="button" class="add" data-addhdr="cHeaders">+ Add header</button></div>
+          <label class="f">Body <textarea name="cbody" placeholder="(optional)"></textarea></label>
+        </div>
+        <label class="f" data-c="ssh">Server <input name="chost" list="hosts" placeholder="deploy@prod-1"></label>
+        <label class="f" data-c="local ssh">Check command <textarea name="ccommand" placeholder="curl -s localhost:8080/health"></textarea><small>Its output is checked; JSON output can be read field by field.</small></label>
+        <div class="row">
+          <label class="f">Look at <select name="look"><option value="json">A JSON field</option><option value="body">The whole output</option><option value="status">HTTP status / exit code</option></select></label>
+          <label class="f" data-look="json">Field <input name="cpath" list="fields" placeholder="build.state" autocomplete="off"><small>Dots for nesting, numbers for list items: items.0.id</small></label>
+        </div>
+        <div class="row">
+          <label class="f">Run the job if it <select name="op"><option value="equals">equals</option><option value="not_equals">doesn't equal</option><option value="contains">contains</option><option value="not_contains">doesn't contain</option><option value="matches">matches a pattern (regex)</option><option value="gt">is greater than</option><option value="gte">is at least</option><option value="lt">is less than</option><option value="lte">is at most</option><option value="exists">exists</option><option value="not_exists">doesn't exist</option><option value="">always (just read the values)</option></select></label>
+          <label class="f" data-val>Value <input name="cvalue" list="cvalues" placeholder="ready" autocomplete="off"></label>
+        </div>
+        <div class="f"><span class="lbl">Variables from the result</span><div class="hdrs" id="vars"></div><button type="button" class="add" id="addVar">+ Add variable</button>
+          <small class="hint">Use them in the command, URL, body or headers as {{name}}. Always there: {{value}} (what was checked) and {{status}}.</small></div>
+        <div><button type="button" id="cTest">Test the check</button> <span class="hint">Runs only the check, never the job.</span></div>
+        <div id="cOut" class="result" hidden aria-live="polite"></div>
+      </div>
+    </fieldset>
+
+    <details><summary>More options</summary><div class="stack">
+      <div class="row"><label class="f">Timeout <select name="timeoutSel"><option value="">No limit</option><option>30s</option><option>1m</option><option>5m</option><option>10m</option><option>30m</option><option>1h</option><option>2h</option><option>6h</option><option value="custom">Custom…</option></select>
+          <input name="timeout" placeholder="e.g. 45m" hidden aria-label="Custom timeout"></label>
         <label class="f">If a run was missed (computer asleep or off) <select name="on_missed"><option value="run-once">Run it once on wake</option><option value="skip">Skip it</option></select></label></div>
-      <div class="row"><label class="f">Alert webhook <input name="notify" type="url" placeholder="Uses the default from Settings"><small>Slack, Discord, Telegram or any URL</small></label>
-        <label class="f">Auto-pause after failures in a row <input name="pause_after" type="number" min="0" placeholder="0 = never"></label></div>
+      <div class="row"><label class="f">Alert webhook <input name="notify" type="url" list="hooks" placeholder="Uses the default from Settings"><small>Slack, Discord, Telegram or any URL</small></label>
+        <label class="f">Auto-pause after failures in a row <select name="pauseSel"><option value="0">Never</option><option>1</option><option>3</option><option>5</option><option>10</option><option>25</option><option value="custom">Custom…</option></select>
+          <input name="pause_after" type="number" min="1" hidden aria-label="Custom failure count"></label></div>
     </div></details>
     <p class="err" id="jErr" role="alert"></p>
   </div>
   <div class="df"><button type="button" id="jDelete" class="danger" hidden>Delete job</button><span class="sp"></span><button type="button" data-close>Cancel</button><button class="pri" id="jSave">Save job</button></div>
 </form></dialog>
 <datalist id="zones"></datalist>
+<datalist id="fields"></datalist>
+<datalist id="hosts"></datalist>
+<datalist id="ports"><option value="22"><option value="2222"></datalist>
+<datalist id="cvalues"><option value="ready"><option value="ok"><option value="true"><option value="false"><option value="200"><option value="success"><option value="failed"></datalist>
+<datalist id="hooks"><option value="https://hooks.slack.com/services/"><option value="https://discord.com/api/webhooks/"><option value="https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<ID>"></datalist>
+<datalist id="hdrNames"><option value="Content-Type"><option value="Authorization"><option value="Accept"><option value="User-Agent"><option value="X-API-Key"><option value="Cache-Control"><option value="Cookie"><option value="X-Request-ID"><option value="Idempotency-Key"></datalist>
+<datalist id="hdrVals"><option value="application/json"><option value="application/x-www-form-urlencoded"><option value="text/plain"><option value="Bearer "><option value="Basic "><option value="no-cache"><option value="*/*"></datalist>
+
 
 <dialog id="dImport" aria-labelledby="iTitle"><form method="dialog" id="fImport" novalidate>
   <div class="dh" id="iTitle">Import a crontab</div>
@@ -194,15 +268,18 @@ async function refresh() {
   } catch (e) { if (e.message !== 'auth') $('status').textContent = e.message; }
 }
 function renderJobs(jobs) {
+  const hosts = new Set(jobs.map(j => j.target).filter(t => t.startsWith('ssh://')).map(t => t.slice(6)));
+  $('hosts').replaceChildren(...[...hosts].map(h => el('option', {value: h})));
   $('jobs').replaceChildren(...(jobs.length ? jobs.map(j => {
-    const st = j.running ? 'run' : j.last ? (j.last.ok ? 'ok' : 'bad') : '';
-    const last = j.running ? 'running…' : j.last ? (j.last.ok ? 'ok' : 'failed') + ' · ' + ago(j.last.start) : 'never';
+    const st = j.running ? 'run' : j.last && !j.last.skipped ? (j.last.ok ? 'ok' : 'bad') : '';
+    const last = j.running ? 'running…' : j.last ? (j.last.skipped ? 'skipped' : j.last.ok ? 'ok' : 'failed') + ' · ' + ago(j.last.start) : 'never';
     return el('tr', {},
       el('td', {}, dot(st), el('strong', {textContent: j.name})),
-      el('td', {}, el('code', {textContent: j.schedule}), j.timezone ? el('div', {className: 'm', textContent: j.timezone}) : ''),
+      el('td', {style: 'white-space:normal;min-width:180px'}, el('code', {textContent: j.schedule}), j.timezone ? el('div', {className: 'm', textContent: j.timezone}) : '',
+        j.condition ? el('div', {className: 'm', textContent: '⤷ ' + j.condition}) : ''),
       el('td', {className: 'm'}, el('code', {textContent: j.target})),
       el('td', {textContent: last, title: j.last && j.last.error || ''}),
-      el('td', {className: 'm', textContent: j.paused ? 'paused (' + j.paused + ')' : ago(j.next)}),
+      el('td', {className: 'm', textContent: j.paused ? 'paused (' + j.paused + ')' : new Date(j.next).getFullYear() < 2000 ? 'never' : ago(j.next)}),
       el('td', {}, el('div', {className: 'acts'},
         el('button', {className: 'pri', textContent: 'Run now', onclick: () => act(j.name, 'run')}),
         el('button', {textContent: j.paused ? 'Resume' : 'Pause', onclick: () => act(j.name, j.paused ? 'resume' : 'pause')}),
@@ -219,7 +296,7 @@ function renderHist(h) {
   $('hist').replaceChildren(...(h.length ? h.map(r => el('tr', {className: 'click', tabIndex: 0, title: 'Show output', onclick: () => showLog(r), onkeydown: e => { if (e.key === 'Enter') showLog(r); }},
       el('td', {textContent: new Date(r.start).toLocaleString()}),
       el('td', {textContent: r.job}),
-      el('td', {}, dot(r.ok ? 'ok' : 'bad'), r.ok ? 'ok' : 'failed'),
+      el('td', {}, dot(r.skipped ? '' : r.ok ? 'ok' : 'bad'), r.skipped ? 'skipped' : r.ok ? 'ok' : 'failed'),
       el('td', {className: 'm', textContent: took(r)}),
       el('td', {className: 'm', textContent: r.error || ''}))) : [el('tr', {}, el('td', {colSpan: 5, className: 'empty', textContent: 'No runs yet.'}))]));
 }
@@ -238,70 +315,284 @@ async function showLog(r) {
 
 // --- job form ---
 const fj = $('fJob'), F = fj.elements;
-function setKind(k) {
-  fj.querySelectorAll('[data-k]').forEach(n => n.hidden = !n.dataset.k.split(' ').includes(k));
-  fj.querySelector(`input[name=kind][value=${k}]`).checked = true;
+let pt, keepCron = '';
+const isOn = (attr, val) => fj.querySelectorAll('[' + attr + ']').forEach(n => n.hidden = !n.getAttribute(attr).split(' ').includes(val));
+const radio = name => fj.querySelector(`input[name=${name}]:checked`).value;
+function setRadio(name, v) { fj.querySelector(`input[name=${name}][value="${v}"]`).checked = true; }
+function setKind(k) { setRadio('kind', k); isOn('data-k', k); fj.dataset.kind = k; }
+function setMode(m) { setRadio('smode', m); isOn('data-s', m); if (m === 'rules' && !$('rules').children.length) addRule({days: 'weekdays', every: '1h'}); }
+function setCKind(k) { setRadio('ckind', k); isOn('data-c', k); }
+function setLook(v) { F.look.value = v; isOn('data-look', v); }
+function syncOp() { fj.querySelector('[data-val]').hidden = ['', 'exists', 'not_exists'].includes(F.op.value); }
+function syncPreset() { const o = [...F.preset.options].find(o => o.value && o.value === F.schedule.value.trim()); F.preset.value = o ? o.value : ''; }
+function bindCustom(sel, input) {
+  const f = () => { input.hidden = sel.value !== 'custom'; };
+  sel.addEventListener('change', f);
+  return v => { const has = [...sel.options].some(o => o.value === String(v)); sel.value = has ? String(v) : 'custom'; input.value = has ? '' : v; f(); };
 }
-fj.addEventListener('change', e => {
-  if (e.target.name === 'kind') setKind(e.target.value);
-  if (e.target.name === 'preset') { if (e.target.value) { F.schedule.value = e.target.value; preview(); } else F.schedule.focus(); }
-});
-let pt;
-F.schedule.oninput = F.timezone.oninput = () => { syncPreset(); clearTimeout(pt); pt = setTimeout(preview, 250); };
-function syncPreset() { const o = [...F.preset.options].find(o => o.value === F.schedule.value.trim()); F.preset.value = o ? o.value : ''; }
-async function preview() {
-  const p = $('jPreview');
-  if (!F.schedule.value.trim()) { p.textContent = ''; return; }
-  try { const n = await api('/api/schedule-preview', 'POST', {schedule: F.schedule.value, timezone: F.timezone.value}); p.textContent = 'Next runs: ' + n.slice(0, 3).map(fmt).join(' · '); p.style.color = ''; }
-  catch (e) { if (e.message !== 'auth') { p.textContent = e.message; p.style.color = 'var(--bad)'; } }
+const setTimeoutSel = bindCustom(F.timeoutSel, F.timeout), setPauseSel = bindCustom(F.pauseSel, F.pause_after);
+const customVal = (sel, input) => sel.value === 'custom' ? input.value.trim() : sel.value;
+
+// rows of two inputs (headers, variables)
+function addRow(box, a = '', b = '', ph = ['Header', 'Value'], lists = ['hdrNames', 'hdrVals']) {
+  const row = el('div', {className: 'hdr'});
+  const i1 = el('input', {placeholder: ph[0], value: a}), i2 = el('input', {placeholder: ph[1], value: b});
+  i1.setAttribute('aria-label', ph[0]); i2.setAttribute('aria-label', ph[1]);
+  if (lists[0]) i1.setAttribute('list', lists[0]);
+  if (lists[1]) i2.setAttribute('list', lists[1]);
+  row.append(i1, i2, el('button', {type: 'button', textContent: '×', title: 'Remove', onclick: () => row.remove()}));
+  $(box).append(row);
+  return i1;
 }
+const addVarRow = (n = '', p = '') => addRow('vars', n, p, ['Name, like version', 'JSON field, like build.version'], ['', 'fields']);
+function readRows(box, what) {
+  const out = {};
+  for (const row of $(box).children) {
+    const [k, v] = [...row.querySelectorAll('input')].map(i => i.value.trim());
+    if (!k && !v) continue;
+    if (!k || (what === 'variable' && !v)) throw 'Each ' + what + ' needs a name' + (what === 'variable' ? ' and a field.' : '.');
+    out[k] = v;
+  }
+  return out;
+}
+
+// smart rules
+const DAYSEL = [['every-day', 'Every day'], ['weekdays', 'Weekdays (Mon–Fri)'], ['weekends', 'Weekends (Sat–Sun)'], ['first-of-month', 'First day of the month'],
+  ['last-of-month', 'Last day of the month'], ['weekends,last-of-month', 'Weekends and the last day of the month'], ['custom', 'Custom combination…']];
+const CHIPS = [['weekdays', 'Weekdays'], ['weekends', 'Weekends'], ['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun'], ['first-of-month', '1st of month'], ['last-of-month', 'Last of month']];
+const EVERY = ['5m', '10m', '15m', '30m', '1h', '2h', '3h', '4h', '6h', '8h', '12h'];
+const optsHTML = list => list.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+function addTime(card, v = '09:00') {
+  const w = el('span', {className: 'times'}), i = el('input', {type: 'time', value: v});
+  i.setAttribute('aria-label', 'Time');
+  w.append(i, el('button', {type: 'button', textContent: '×', title: 'Remove time', onclick: () => { w.remove(); preview(); }}));
+  card.querySelector('.rtimes').append(w);
+}
+function renumber() { [...$('rules').children].forEach((c, i) => c.querySelector('.rt').textContent = 'Rule ' + (i + 1)); }
+function addRule(r = {}) {
+  const c = el('div', {className: 'rule'});
+  c.innerHTML = `<div class="top"><span class="rt">Rule</span><button type="button" class="rm">Remove</button></div>
+    <div class="row"><label class="f">Days <select class="rdays">${optsHTML(DAYSEL)}</select></label>
+      <label class="f">Times <select class="rhow"><option value="every">Every…</option><option value="at">At set times</option></select></label></div>
+    <div class="rcustom stack" hidden><div class="chips">${CHIPS.map(([v, t]) => `<label><input type="checkbox" value="${v}">${t}</label>`).join('')}</div>
+      <label class="f">Days of the month <input class="rdates" placeholder="1,15" inputmode="numeric"><small>Optional, comma-separated</small></label></div>
+    <div class="row revery"><label class="f">Every <select class="rev">${optsHTML(EVERY.map(v => [v, v]))}<option value="custom">Custom…</option></select>
+        <input class="revc" placeholder="e.g. 45m" hidden aria-label="Custom interval"></label>
+      <div class="f"><label class="chk"><input type="checkbox" class="rwin"> Only between</label>
+        <div class="times rwinb" hidden><input type="time" class="rfrom" value="08:00" aria-label="From"> and <input type="time" class="rto" value="20:00" aria-label="To"></div></div></div>
+    <div class="f rat" hidden><span class="lbl">At</span><div class="times rtimes"></div><button type="button" class="add raddt">+ Add time</button></div>
+    <div class="row rcmdrow"><label class="f">Runs <select class="rcmd"><option value="same">The job's command</option><option value="own">Its own command</option></select></label></div>
+    <label class="f rown" hidden>Command for this rule <textarea class="rcmdt" placeholder="/opt/backup.sh --light"></textarea></label>`;
+  const q = s => c.querySelector(s);
+  const sync = () => {
+    q('.rcustom').hidden = q('.rdays').value !== 'custom';
+    q('.revery').hidden = q('.rhow').value !== 'every'; q('.rat').hidden = q('.rhow').value !== 'at';
+    q('.revc').hidden = q('.rev').value !== 'custom'; q('.rwinb').hidden = !q('.rwin').checked;
+    q('.rown').hidden = q('.rcmd').value !== 'own';
+    if (q('.rhow').value === 'at' && !q('.rtimes').children.length) addTime(c);
+  };
+  c.addEventListener('change', sync);
+  q('.rm').onclick = () => { c.remove(); renumber(); preview(); };
+  q('.raddt').onclick = () => { addTime(c, '12:00'); preview(); };
+  // load
+  const days = (r.days || 'every-day').split(',').map(s => s.trim()).filter(Boolean).join(',');
+  if (DAYSEL.some(([v]) => v === days)) q('.rdays').value = days;
+  else {
+    q('.rdays').value = 'custom';
+    const toks = days.split(',');
+    c.querySelectorAll('.chips input').forEach(i => i.checked = toks.includes(i.value) || toks.some(t => t.length > 3 && t.slice(0, 3) === i.value && i.value.length === 3));
+    q('.rdates').value = toks.filter(t => /^\d+$/.test(t)).join(',');
+  }
+  if (r.at && r.at.length) { q('.rhow').value = 'at'; r.at.forEach(t => addTime(c, t)); }
+  else if (r.every) { if (EVERY.includes(r.every)) q('.rev').value = r.every; else { q('.rev').value = 'custom'; q('.revc').value = r.every; } }
+  if (r.from || r.to) { q('.rwin').checked = true; q('.rfrom').value = r.from || '00:00'; q('.rto').value = r.to || '23:59'; }
+  if (r.command) { q('.rcmd').value = 'own'; q('.rcmdt').value = r.command; }
+  sync(); $('rules').append(c); renumber();
+}
+function collectRule(c, i) {
+  const q = s => c.querySelector(s), r = {}, n = 'Rule ' + (i + 1) + ': ';
+  r.days = q('.rdays').value;
+  if (r.days === 'custom') {
+    const toks = [...c.querySelectorAll('.chips input:checked')].map(x => x.value);
+    toks.push(...q('.rdates').value.split(',').map(s => s.trim()).filter(Boolean));
+    r.days = toks.length ? toks.join(',') : 'every-day';
+  }
+  if (q('.rhow').value === 'at') {
+    r.at = [...c.querySelectorAll('.rtimes input')].map(x => x.value).filter(Boolean);
+    if (!r.at.length) throw n + 'add at least one time.';
+  } else {
+    r.every = q('.rev').value === 'custom' ? q('.revc').value.trim() : q('.rev').value;
+    if (!r.every) throw n + 'enter how often, like 45m.';
+    if (q('.rwin').checked) { r.from = q('.rfrom').value; r.to = q('.rto').value; }
+  }
+  if (q('.rcmd').value === 'own' && fj.dataset.kind !== 'http') {
+    r.command = q('.rcmdt').value;
+    if (!r.command.trim()) throw n + 'enter its command, or choose "The job\'s command".';
+  }
+  return r;
+}
+function scheduleBody() {
+  const b = {timezone: F.timezone.value.trim(), command: F.command.value};
+  if (radio('smode') === 'cron') {
+    b.schedule = F.schedule.value.trim();
+    if (!b.schedule) throw 'Choose how often it repeats.';
+  } else {
+    b.rules = [...$('rules').children].map(collectRule);
+    if (!b.rules.length) throw 'Add at least one rule.';
+    if (keepCron) b.schedule = keepCron;
+  }
+  return b;
+}
+function preview() {
+  clearTimeout(pt);
+  pt = setTimeout(async () => {
+    const p = $('jPreview');
+    let b;
+    try { b = scheduleBody(); } catch (e) { p.textContent = ''; return; }
+    try {
+      const n = await api('/api/schedule-preview', 'POST', b);
+      const jc = F.command.value.trim();
+      p.style.color = '';
+      p.replaceChildren('Next runs:', el('ol', {}, ...n.map(x => el('li', {}, fmt(x.time),
+        x.command && x.command !== jc && x.command !== "(the job's command)" ? el('code', {textContent: '  → ' + x.command}) : ''))));
+    } catch (e) { if (e.message !== 'auth') { p.textContent = e.message; p.style.color = 'var(--bad)'; } }
+  }, 300);
+}
+
+// check step (flow)
+function checkBody(test) {
+  if (!F.useCheck.checked) return null;
+  const k = radio('ckind'), w = {};
+  if (k === 'http') {
+    w.target = F.curl.value.trim(); w.method = F.cmethod.value; w.body = F.cbody.value; w.headers = readRows('cHeaders', 'header');
+    if (!/^https?:\/\/./.test(w.target)) throw 'Enter the URL to check, starting with http:// or https://.';
+  } else {
+    w.command = F.ccommand.value; w.target = 'local';
+    if (!w.command.trim()) throw 'Enter the check command.';
+    if (k === 'ssh') { const h = F.chost.value.trim().replace(/^ssh:\/\//, ''); if (!h) throw 'Enter the server for the check.'; w.target = 'ssh://' + h; }
+  }
+  const look = F.look.value;
+  w.path = look === 'json' ? F.cpath.value.trim() : look === 'status' ? '@status' : '';
+  if (look === 'json' && !w.path && !test) throw 'Enter the JSON field to look at (Test the check to pick from a list).';
+  w.op = F.op.value;
+  if (!['', 'exists', 'not_exists'].includes(w.op)) w.value = F.cvalue.value;
+  w.vars = readRows('vars', 'variable');
+  return w;
+}
+function loadCheck(w) {
+  F.useCheck.checked = !!w; $('checkBox').hidden = !w; $('varHint').hidden = !w;
+  w = w || {target: '', method: 'GET', op: 'equals'};
+  if (/^https?:/.test(w.target) || !w.target) {
+    setCKind('http'); F.curl.value = w.target || ''; F.cmethod.value = w.method || 'GET'; F.cbody.value = w.body || '';
+    Object.entries(w.headers || {}).forEach(([k, v]) => addRow('cHeaders', k, v));
+  } else {
+    setCKind(w.target.startsWith('ssh://') ? 'ssh' : 'local'); F.ccommand.value = w.command || '';
+    F.chost.value = w.target.startsWith('ssh://') ? w.target.slice(6) : '';
+  }
+  setLook(w.path === '@status' ? 'status' : w.path ? 'json' : (w.target ? 'body' : 'json'));
+  F.cpath.value = w.path && w.path !== '@status' ? w.path : '';
+  F.op.value = w.op || ''; F.cvalue.value = w.value || ''; syncOp();
+  Object.entries(w.vars || {}).forEach(([n, p]) => addVarRow(n, p));
+}
+function renderCheck(r) {
+  const o = $('cOut');
+  if (r.error) {
+    o.replaceChildren(el('div', {}, el('span', {className: 'badge no', textContent: 'Check problem'}), ' ' + r.error),
+      el('details', {open: true}, el('summary', {textContent: 'Output (status ' + r.status + ')'}), el('pre', {textContent: r.output || '(empty)'})));
+    return;
+  }
+  const x = r.result;
+  $('fields').replaceChildren(...(x.fields || []).map(f => el('option', {value: f})));
+  const kv = el('div', {className: 'kv'});
+  for (const [k, v] of Object.entries(x.vars)) kv.append(el('span', {textContent: '{{' + k + '}}'}), el('span', {textContent: v === '' ? '(empty)' : v}));
+  o.replaceChildren(
+    el('div', {}, el('span', {className: 'badge ' + (x.met ? 'yes' : 'no'), textContent: x.met ? 'Condition met: the job would run' : 'Not met: the run would be skipped'}), ' ', el('span', {className: 'm', textContent: x.why})),
+    kv,
+    x.met ? el('div', {}, 'It would run: ', el('code', {textContent: r.would_run})) : '',
+    (x.fields || []).length ? el('div', {className: 'hint', textContent: x.fields.length + ' JSON fields found: pick them from the list in the Field and variable boxes.'}) : '',
+    el('details', {}, el('summary', {textContent: 'Output (status ' + x.status + ')'}), el('pre', {textContent: x.output || '(empty)'})));
+}
+
+function jobBody(test) {
+  const k = radio('kind');
+  let sched;
+  try { sched = scheduleBody(); } catch (e) { if (!test) throw e; sched = {schedule: '@daily', timezone: F.timezone.value.trim()}; } // testing the check doesn't need a finished schedule
+  const b = {name: F.name.value.trim(), ...sched, on_missed: F.on_missed.value, notify: F.notify.value.trim(),
+    timeout: customVal(F.timeoutSel, F.timeout), pause_after: +customVal(F.pauseSel, F.pause_after) || 0, command: F.command.value || (test ? 'true' : ''), when: checkBody(test)};
+  if (k === 'local') b.target = 'local';
+  if (k === 'ssh') {
+    const h = F.sshHost.value.trim().replace(/^ssh:\/\//, '');
+    if (!h) throw 'Enter the server, like deploy@prod-1.';
+    b.target = 'ssh://' + h + (F.sshPort.value.trim() ? ':' + F.sshPort.value.trim() : '');
+  }
+  if (k === 'http') {
+    b.target = F.url.value.trim(); b.method = F.method.value; b.body = F.body.value; b.headers = readRows('jHeaders', 'header'); b.command = '';
+    if (!/^https?:\/\/./.test(b.target)) throw 'Enter a URL starting with http:// or https://.';
+  }
+  return b;
+}
+
 async function openJob(name) {
-  fj.reset(); $('jErr').textContent = ''; $('jPreview').textContent = ''; editing = name || null;
+  fj.reset(); $('jErr').textContent = ''; $('jPreview').textContent = ''; $('cOut').hidden = true; editing = name || null; keepCron = '';
+  ['jHeaders', 'cHeaders', 'vars', 'rules'].forEach(id => $(id).replaceChildren());
   $('jTitle').textContent = name ? 'Edit ' + name : 'New job'; $('jDelete').hidden = !name;
   fj.querySelector('details').open = false;
   let j = {schedule: '0 3 * * *', target: 'local'};
   if (name) { try { j = await api('/api/jobs/' + encodeURIComponent(name) + '/config'); } catch (e) { alert(e.message); return; } }
-  F.name.value = j.name || ''; F.schedule.value = j.schedule; F.timezone.value = j.timezone || '';
-  F.command.value = j.command || ''; F.timeout.value = j.timeout || ''; F.on_missed.value = j.on_missed || 'run-once';
-  F.notify.value = j.notify || ''; F.pause_after.value = j.pause_after || '';
+  F.name.value = j.name || ''; F.timezone.value = j.timezone || ''; F.command.value = j.command || '';
+  F.on_missed.value = j.on_missed || 'run-once'; F.notify.value = j.notify || '';
+  setTimeoutSel(j.timeout || ''); setPauseSel(j.pause_after || 0);
   const t = j.target || 'local';
   if (t.startsWith('ssh://')) {
     const u = new URL(t.replace(/^ssh:/, 'http:'));
     F.sshHost.value = (u.username ? decodeURIComponent(u.username) + '@' : '') + u.hostname; F.sshPort.value = u.port; setKind('ssh');
   } else if (/^https?:/.test(t)) {
     F.url.value = t; F.method.value = j.method || 'GET'; F.body.value = j.body || '';
-    F.headers.value = Object.entries(j.headers || {}).map(([k, v]) => k + ': ' + v).join('\n'); setKind('http');
+    Object.entries(j.headers || {}).forEach(([k, v]) => addRow('jHeaders', k, v)); setKind('http');
   } else setKind('local');
+  if (j.rules && j.rules.length) {
+    j.rules.forEach(addRule);
+    keepCron = j.schedule || '';
+    $('keepCron').hidden = !keepCron; $('keepCron').textContent = 'Also runs on the cron expression ' + keepCron + ' (kept as is).';
+    setMode('rules');
+  } else { F.schedule.value = j.schedule || ''; syncPreset(); $('keepCron').hidden = true; setMode('cron'); }
+  loadCheck(j.when);
   if (j.timeout || j.notify || j.pause_after || j.on_missed === 'skip') fj.querySelector('details').open = true;
-  syncPreset(); preview(); $('dJob').showModal(); F.name.focus();
+  preview(); $('dJob').showModal(); F.name.focus();
 }
+
+fj.addEventListener('change', e => {
+  const n = e.target.name;
+  if (n === 'kind') setKind(e.target.value);
+  if (n === 'smode') setMode(e.target.value);
+  if (n === 'ckind') setCKind(e.target.value);
+  if (n === 'look') setLook(e.target.value);
+  if (n === 'op') syncOp();
+  if (n === 'useCheck') { $('checkBox').hidden = !e.target.checked; $('varHint').hidden = !e.target.checked; }
+  if (n === 'preset') { if (e.target.value) F.schedule.value = e.target.value; else F.schedule.focus(); }
+  if (e.target.closest('[data-s], .rule') || ['preset', 'smode', 'timezone'].includes(n)) preview();
+});
+fj.addEventListener('input', e => {
+  if (e.target.name === 'schedule') syncPreset();
+  if (e.target.closest('.rule') || ['schedule', 'timezone', 'command'].includes(e.target.name)) preview();
+});
+fj.querySelectorAll('[data-addhdr]').forEach(b => b.onclick = () => addRow(b.dataset.addhdr).focus());
+$('addVar').onclick = () => addVarRow().focus();
+$('addRule').onclick = () => { addRule({days: 'weekends', every: '3h'}); preview(); };
+$('cTest').onclick = async () => {
+  const o = $('cOut'); o.hidden = false; o.textContent = 'Running the check…';
+  let b;
+  try { b = jobBody(true); } catch (e) { o.textContent = e; return; }
+  try { renderCheck(await api('/api/check-test', 'POST', b)); } catch (e) { if (e.message !== 'auth') o.textContent = e.message; }
+};
 fj.onsubmit = async e => {
   e.preventDefault(); $('jErr').textContent = '';
-  const k = F.kind.value, body = {name: F.name.value.trim(), schedule: F.schedule.value.trim(), timezone: F.timezone.value.trim(),
-    timeout: F.timeout.value.trim(), on_missed: F.on_missed.value, notify: F.notify.value.trim(), pause_after: +F.pause_after.value || 0, command: F.command.value};
+  let body;
+  try { body = jobBody(); } catch (err) { $('jErr').textContent = err; return; }
   if (!body.name) return $('jErr').textContent = 'Give the job a name.';
-  if (!body.schedule) return $('jErr').textContent = 'Choose a schedule.';
-  if (k === 'local') body.target = 'local';
-  if (k === 'ssh') {
-    const h = F.sshHost.value.trim().replace(/^ssh:\/\//, '');
-    if (!h) return $('jErr').textContent = 'Enter the server, like deploy@prod-1.';
-    body.target = 'ssh://' + h + (F.sshPort.value.trim() ? ':' + F.sshPort.value.trim() : '');
-  }
-  if (k !== 'http' && !body.command.trim()) return $('jErr').textContent = 'Enter the command to run.';
-  if (k === 'http') {
-    body.target = F.url.value.trim(); body.method = F.method.value; body.body = F.body.value; body.command = '';
-    if (!/^https?:\/\/./.test(body.target)) return $('jErr').textContent = 'Enter a URL starting with http:// or https://.';
-    body.headers = {};
-    for (const line of F.headers.value.split('\n')) {
-      if (!line.trim()) continue;
-      const i = line.indexOf(':');
-      if (i < 1) return $('jErr').textContent = 'Headers need the form Name: value.';
-      body.headers[line.slice(0, i).trim()] = line.slice(i + 1).trim();
-    }
-  }
   $('jSave').disabled = true;
   try { await api('/api/jobs/' + encodeURIComponent(editing || body.name), 'PUT', body); $('dJob').close(); refresh(); }
-  catch (e) { showErr(e, 'jErr'); }
+  catch (err) { showErr(err, 'jErr'); }
   finally { $('jSave').disabled = false; }
 };
 $('jDelete').onclick = async () => {

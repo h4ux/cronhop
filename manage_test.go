@@ -118,8 +118,8 @@ func TestManageAPI(t *testing.T) {
 	}
 	// schedule preview
 	_, _, raw = call("POST", "/api/schedule-preview", map[string]string{"schedule": "0 9 * * *", "timezone": "Asia/Tokyo"})
-	var next []time.Time
-	if json.Unmarshal(raw, &next); len(next) != 5 || next[0].In(time.FixedZone("JST", 9*3600)).Hour() != 9 {
+	var next []struct{ Time time.Time }
+	if json.Unmarshal(raw, &next); len(next) != 6 || next[0].Time.In(time.FixedZone("JST", 9*3600)).Hour() != 9 {
 		t.Fatalf("preview: %s", raw)
 	}
 	if code, _, _ := call("POST", "/api/schedule-preview", map[string]string{"schedule": "61 * * * *"}); code != 400 {

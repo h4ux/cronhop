@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -16,12 +17,36 @@ import (
 const keepLogs = 50 // per job
 
 type Run struct {
-	Job   string    `json:"job"`
-	Start time.Time `json:"start"`
-	End   time.Time `json:"end"`
-	OK    bool      `json:"ok"`
-	Error string    `json:"error,omitempty"`
-	Log   string    `json:"log"`
+	Job     string    `json:"job"`
+	Start   time.Time `json:"start"`
+	End     time.Time `json:"end"`
+	OK      bool      `json:"ok"`
+	Skipped bool      `json:"skipped,omitempty"` // the check's condition wasn't met, so the job didn't run
+	Error   string    `json:"error,omitempty"`
+	Log     string    `json:"log"`
+}
+
+// runFlow runs the job's check step (if any) and then the job, with the check's values filled in.
+func runFlow(ctx context.Context, j *Job, w io.Writer, r *Run) error {
+	if j.When == nil {
+		return execute(ctx, j, w)
+	}
+	res, err := runCheck(ctx, j)
+	if err != nil {
+		fmt.Fprintf(w, "check failed: %v\n", err)
+		return err
+	}
+	fmt.Fprintf(w, "check: %s → %s\n", j.When.describe(), res.Why)
+	if !res.Met {
+		fmt.Fprintln(w, "condition not met, job skipped")
+		r.Skipped = true
+		return nil
+	}
+	for k, v := range res.Vars {
+		fmt.Fprintf(w, "  {{%s}} = %s\n", k, truncate(v, 200))
+	}
+	fmt.Fprintln(w, "---")
+	return execute(ctx, j.withVars(res.Vars), w)
 }
 
 // runJob executes a job, saves its output to a log file and records the run.
@@ -41,7 +66,7 @@ func runJob(ctx context.Context, j *Job, tee io.Writer) Run {
 		if tee != nil {
 			w = io.MultiWriter(f, tee)
 		}
-		err = execute(ctx, j, w)
+		err = runFlow(ctx, j, w, &r)
 		f.Close()
 	}
 	r.End, r.OK = time.Now(), err == nil

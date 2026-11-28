@@ -27,12 +27,14 @@ type jobInput struct {
 	OnMissed   string            `json:"on_missed"`
 	Notify     string            `json:"notify"`
 	PauseAfter int               `json:"pause_after"`
+	Rules      []*Rule           `json:"rules"`
+	When       *When             `json:"when"`
 }
 
 func (in jobInput) job() (*Job, error) {
 	j := &Job{Name: strings.TrimSpace(in.Name), Schedule: strings.TrimSpace(in.Schedule), Timezone: strings.TrimSpace(in.Timezone),
 		Target: strings.TrimSpace(in.Target), Command: in.Command, Method: in.Method, Body: in.Body,
-		OnMissed: in.OnMissed, Notify: strings.TrimSpace(in.Notify), PauseAfter: in.PauseAfter}
+		OnMissed: in.OnMissed, Notify: strings.TrimSpace(in.Notify), PauseAfter: in.PauseAfter, Rules: in.Rules, When: in.When}
 	if len(in.Headers) > 0 {
 		j.Headers = in.Headers
 	}
@@ -54,7 +56,7 @@ func (in jobInput) job() (*Job, error) {
 
 func inputOf(j *Job) jobInput {
 	in := jobInput{Name: j.Name, Schedule: j.Schedule, Timezone: j.Timezone, Target: j.Target, Command: j.Command,
-		Headers: j.Headers, Body: j.Body, OnMissed: j.OnMissed, Notify: j.notifyOwn, PauseAfter: j.PauseAfter}
+		Headers: j.Headers, Body: j.Body, OnMissed: j.OnMissed, Notify: j.notifyOwn, PauseAfter: j.PauseAfter, Rules: j.Rules, When: j.When}
 	if kind, _ := j.kind(); kind == "http" {
 		in.Method = j.Method
 	}
@@ -117,7 +119,7 @@ func updateConfig(path string, f func(notify *string, jobs []*Job) ([]*Job, erro
 func saveConfig(path, notify string, jobs []*Job) error {
 	type fileJob struct {
 		Name       string            `toml:"name"`
-		Schedule   string            `toml:"schedule"`
+		Schedule   string            `toml:"schedule,omitempty"`
 		Timezone   string            `toml:"timezone,omitempty"`
 		Target     string            `toml:"target"`
 		Command    string            `toml:"command,omitempty"`
@@ -129,6 +131,8 @@ func saveConfig(path, notify string, jobs []*Job) error {
 		Notify     string            `toml:"notify,omitempty"`
 		PauseAfter int               `toml:"pause_after,omitzero"`
 		Paused     bool              `toml:"paused,omitempty"`
+		Rule       []*Rule           `toml:"rule,omitempty"`
+		When       *When             `toml:"when,omitempty"`
 	}
 	var doc struct {
 		Notify string    `toml:"notify,omitempty"`
@@ -144,7 +148,7 @@ func saveConfig(path, notify string, jobs []*Job) error {
 			in.OnMissed = ""
 		}
 		doc.Job = append(doc.Job, fileJob{in.Name, in.Schedule, in.Timezone, in.Target, in.Command, in.Method, in.Headers,
-			in.Body, in.Timeout, in.OnMissed, in.Notify, in.PauseAfter, j.Paused})
+			in.Body, in.Timeout, in.OnMissed, in.Notify, in.PauseAfter, j.Paused, in.Rules, in.When})
 	}
 	var buf bytes.Buffer
 	buf.WriteString("# cronhop jobs. Edit here or in the dashboard (`cronhop open`).\n" +

@@ -54,6 +54,14 @@ Short records of decisions and why. Add new entries at the bottom.
 
 **D-026 Web imports only from URLs and SSH.** The dashboard can import from pasted text, an http(s) URL, or `ssh://host`, never a local file path, so the API can't be used to read files on the machine.
 
+**D-027 Smart rules are our own schedule type, not cron.** Cron can't say "last day of the month", and "weekdays hourly, weekends every 3h" needs two crontab lines with two commands. A rule is days (named sets, weekdays, days of the month, last-of-month) plus times (every N within an optional window, or set times). The job's schedule is the earliest of its cron expression and its rules, so the scheduler, missed-run handling and previews didn't change. The first matching rule picks the command.
+
+**D-028 Flows are one check step, not a workflow engine.** A check (HTTP or command), one condition, and variables read from the JSON result cover "run when X is ready" and "pass a value along" without a DAG, storage or a new language. An unmet condition records a skipped run (not a failure). A check that can't run fails the run, so a broken check gets noticed.
+
+**D-029 Variables are escaped for where they go.** Values come from a remote response, so `{{name}}` is shell-quoted in commands, URL-escaped in URLs and stripped of line breaks in headers. Names with a leading dot (`{{.Field}}`, as in docker and Go templates) are left alone.
+
+**D-030 Dropdowns with an escape hatch.** Every field with common values is a dropdown or a combo box (pick from a list or type your own): methods, schedules, days, intervals, conditions, header names and values, timeouts, failure counts, webhook URLs, JSON fields (filled from Test the check), and SSH hosts already in use.
+
 ## Not doing (yet)
 
 Web UI, settings window, editing remote crontabs, multi-user, secret storage, `@reboot`, status pages and badges, email alerts (use a webhook-to-email service).

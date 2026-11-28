@@ -104,17 +104,26 @@ func schedule(ctx context.Context, path string) error {
 			if j.Paused || paused[j.Name] != "" {
 				continue
 			}
-			key := j.Name + "\x00" + j.Schedule + "\x00" + j.Timezone
+			key := j.Name + "\x00" + j.scheduleText() + "\x00" + j.Timezone
 			n, ok := next[key]
 			if !ok {
 				n = j.sched.Next(now)
 			}
+			if n.IsZero() {
+				continue // no run in the foreseeable future
+			}
+			fireAt := n
 			run, n := due(n, now, j.OnMissed, j.sched)
 			next[key] = n
-			if n.Before(wake) {
+			if !n.IsZero() && n.Before(wake) {
 				wake = n
 			}
-			if run && !startRun(ctx, j) {
+			if !run {
+				continue
+			}
+			jj := *j
+			jj.Command = j.commandAt(fireAt) // a rule may bring its own command
+			if !startRun(ctx, &jj) {
 				log.Printf("%s: still running, skipping this run", j.Name)
 			}
 		}

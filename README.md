@@ -116,6 +116,58 @@ body     = '{"full": true}'
 notify   = "https://discord.com/api/webhooks/..."       # per-job override
 ```
 
+### Smart schedules (rules)
+
+Instead of (or as well as) a cron expression, a job can have rules. Each rule picks days and times, and rules add up. A rule can also run its own command instead of the job's.
+
+```toml
+[[job]]
+name    = "sync"
+command = "/opt/sync.sh"
+
+[[job.rule]]                      # weekdays, every hour
+days  = "weekdays"
+every = "1h"
+
+[[job.rule]]                      # weekends and the last day of the month, every 3 hours, 08:00 to 20:00
+days    = "weekends,last-of-month"
+every   = "3h"
+from    = "08:00"
+to      = "20:00"
+command = "/opt/sync.sh --full"   # optional: its own command
+
+[[job.rule]]
+days = "mon,fri"                  # mon..sun, weekdays, weekends, every-day, first-of-month, last-of-month, 1-31
+at   = ["09:00", "17:30"]         # set times instead of every
+```
+
+When two rules fire at the same minute, the job runs once, and the first matching rule picks the command. The dashboard builds rules with dropdowns and shows the next runs and which command each will use.
+
+### Flows: run only if a check passes
+
+A job can check something first (a URL, or a command here or on a server) and run only if a condition on the result holds. Values from a JSON result become variables you can use as `{{name}}` in the command, URL, body or headers.
+
+```toml
+[[job]]
+name     = "deploy-when-ready"
+schedule = "*/5 * * * *"
+command  = "/opt/deploy.sh {{version}}"
+
+[job.when]
+target = "https://ci.example.com/api/build/latest"   # or "local" / "ssh://host" plus command = "..."
+path   = "build.state"   # JSON field (items.0.id for lists); "" = whole output; "@status" = HTTP status or exit code
+op     = "equals"        # equals, not_equals, contains, not_contains, matches, gt, gte, lt, lte, exists, not_exists ("" = always)
+value  = "ready"
+
+[job.when.vars]
+version = "build.version"   # {{version}} in the job; {{value}} and {{status}} are always there
+```
+
+- If the condition isn't met, the run is recorded as **skipped**: not a failure, no alert.
+- If the check itself can't run (network error, timeout), the run fails and alerts.
+- Variables are shell-quoted in commands and URL-escaped in URLs, so a hostile value can't inject commands.
+- In the dashboard, **Test the check** runs only the check. It shows whether the job would run, every variable's value, the exact command it would run, and the JSON fields it found to pick from.
+
 ### Alerts
 
 When a job starts failing, recovers, or is auto-paused, cronhop shows a desktop notification (macOS, or Linux with `notify-send`) and, if `notify` is set, POSTs JSON to that URL:

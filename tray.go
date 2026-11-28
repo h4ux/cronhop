@@ -168,6 +168,8 @@ func trayReady(ctx context.Context, path string) {
 				icon, when = "●", "running"
 			case why != "":
 				icon, when = "⏸", "paused"
+			case ran && r.Skipped:
+				icon, when = "–", "skipped "+ago(time.Since(r.Start))+" ago"
 			case ran && r.OK:
 				icon, when = "✓", ago(time.Since(r.Start))+" ago"
 			case ran:
@@ -188,6 +190,9 @@ func trayReady(ctx context.Context, path string) {
 				}
 				rr := runs[i]
 				res := "✓ " + rr.End.Sub(rr.Start).Round(time.Millisecond).String()
+				if rr.Skipped {
+					res = "– skipped (condition not met)"
+				}
 				if !rr.OK {
 					res = "✗ " + truncate(rr.Error, 40)
 				}

@@ -42,15 +42,16 @@ func webToken() (string, error) {
 }
 
 type jobView struct {
-	Name     string    `json:"name"`
-	Schedule string    `json:"schedule"`
-	Timezone string    `json:"timezone,omitempty"`
-	Target   string    `json:"target"`
-	Command  string    `json:"command,omitempty"`
-	Paused   string    `json:"paused,omitempty"` // reason
-	Running  bool      `json:"running"`
-	Next     time.Time `json:"next"`
-	Last     *Run      `json:"last,omitempty"`
+	Name      string    `json:"name"`
+	Schedule  string    `json:"schedule"`
+	Timezone  string    `json:"timezone,omitempty"`
+	Target    string    `json:"target"`
+	Command   string    `json:"command,omitempty"`
+	Paused    string    `json:"paused,omitempty"` // reason
+	Condition string    `json:"condition,omitempty"`
+	Running   bool      `json:"running"`
+	Next      time.Time `json:"next"`
+	Last      *Run      `json:"last,omitempty"`
 }
 
 var logFileRe = regexp.MustCompile(`^\d{8}-\d{6}\.\d{3}\.log$`)
@@ -95,8 +96,11 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 		now := time.Now()
 		views := []jobView{}
 		for _, j := range jobs {
-			v := jobView{Name: j.Name, Schedule: j.Schedule, Timezone: j.Timezone, Target: j.displayTarget(),
+			v := jobView{Name: j.Name, Schedule: j.scheduleText(), Timezone: j.Timezone, Target: j.displayTarget(),
 				Command: j.Command, Paused: paused[j.Name], Running: isRunning(j.Name), Next: j.sched.Next(now)}
+			if j.When != nil {
+				v.Condition = j.When.describe()
+			}
 			if j.Paused {
 				v.Paused = "config"
 			}
@@ -194,21 +198,64 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 		return map[string]bool{"ok": err == nil}, err
 	}))
 
+	// POST /api/schedule-preview returns the next runs for a schedule and rules, with the command each would run.
 	mux.Handle("POST /api/schedule-preview", api(func(r *http.Request) (any, error) {
-		var in struct{ Schedule, Timezone string }
+		var in jobInput
 		if err := readJSON(r, &in); err != nil {
 			return nil, err
 		}
-		j := &Job{Name: "preview", Schedule: strings.TrimSpace(in.Schedule), Timezone: strings.TrimSpace(in.Timezone), Command: "true"}
+		j := &Job{Name: "preview", Schedule: strings.TrimSpace(in.Schedule), Timezone: strings.TrimSpace(in.Timezone),
+			Rules: in.Rules, Command: orDefault(in.Command, "(the job's command)")}
 		if err := j.validate(); err != nil {
 			return nil, err
 		}
-		next, t := []time.Time{}, time.Now()
-		for i := 0; i < 5; i++ {
-			t = j.sched.Next(t)
-			next = append(next, t)
+		type next struct {
+			Time    time.Time `json:"time"`
+			Command string    `json:"command"`
 		}
-		return next, nil
+		out, t := []next{}, time.Now()
+		for i := 0; i < 6; i++ {
+			if t = j.sched.Next(t); t.IsZero() {
+				break
+			}
+			out = append(out, next{t, j.commandAt(t)})
+		}
+		if len(out) == 0 {
+			return nil, errors.New("this schedule never runs")
+		}
+		return out, nil
+	}))
+
+	// POST /api/check-test runs a job's check step once and reports what would happen, without running the job.
+	mux.Handle("POST /api/check-test", api(func(r *http.Request) (any, error) {
+		var in jobInput
+		if err := readJSON(r, &in); err != nil {
+			return nil, err
+		}
+		in.Name = orDefault(strings.TrimSpace(in.Name), "test")
+		j, err := in.job()
+		if err != nil {
+			return nil, err
+		}
+		if j.When == nil {
+			return nil, errors.New("add a check first")
+		}
+		res, err := runCheck(r.Context(), j)
+		if err != nil {
+			if res != nil { // ran, but the output couldn't be used: still show it
+				return map[string]any{"error": err.Error(), "output": res.Output, "status": res.Status}, nil
+			}
+			return nil, err
+		}
+		if next := j.sched.Next(time.Now()); !next.IsZero() {
+			j.Command = j.commandAt(next) // show what the next scheduled run would do, rule commands included
+		}
+		filled := j.withVars(res.Vars)
+		wouldRun := filled.Command
+		if kind, _ := j.kind(); kind == "http" {
+			wouldRun = filled.Method + " " + filled.displayTarget()
+		}
+		return map[string]any{"result": res, "would_run": wouldRun}, nil
 	}))
 
 	// POST /api/import previews (preview: true) or adds crontab entries from pasted text, a URL or ssh://host.

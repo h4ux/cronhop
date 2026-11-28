@@ -265,13 +265,16 @@ func listCmd(path string) error {
 		if r, ok := last[j.Name]; ok {
 			status = result(r) + " " + ago(now.Sub(r.Start))
 		}
-		next := "in " + ago(j.sched.Next(now).Sub(now))
+		next := "never"
+		if n := j.sched.Next(now); !n.IsZero() {
+			next = "in " + ago(n.Sub(now))
+		}
 		if j.Paused {
 			next = "paused (config)"
 		} else if why := paused[j.Name]; why != "" {
 			next = "paused (" + why + ")"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", j.Name, j.Schedule, j.displayTarget(), status, next)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", j.Name, j.scheduleText(), j.displayTarget(), status, next)
 	}
 	return w.Flush()
 }
@@ -297,6 +300,9 @@ func historyCmd(job string) error {
 }
 
 func result(r Run) string {
+	if r.Skipped {
+		return "skipped"
+	}
 	if r.OK {
 		return "ok"
 	}
