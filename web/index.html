@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>cronhop</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%232563EB'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='18' cy='24' r='4.5'/%3E%3Ccircle cx='30' cy='24' r='4.5'/%3E%3Ccircle cx='18' cy='36' r='4.5'/%3E%3Ccircle cx='30' cy='36' r='4.5'/%3E%3Ccircle cx='42' cy='36' r='4.5'/%3E%3Ccircle cx='18' cy='48' r='4.5'/%3E%3Ccircle cx='30' cy='48' r='4.5'/%3E%3Ccircle cx='42' cy='48' r='4.5'/%3E%3C/g%3E%3Ccircle cx='50' cy='14' r='6' fill='%23FDE047'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#f7f7f8;--card:#fff;--fg:#111827;--mut:#6b7280;--line:#e5e7eb;--acc:#2563EB;--ok:#16a34a;--bad:#dc2626;--warn:#ca8a04}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0d12;--card:#141821;--fg:#e5e7eb;--mut:#9ca3af;--line:#262b36}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;background:var(--bg);color:var(--fg)}
+header{display:flex;align-items:center;gap:10px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--card)}
+header h1{font-size:18px;margin:0;font-weight:600;letter-spacing:-.02em}
+.sp{flex:1}.m{color:var(--mut)}#status{font-size:13px}
+main{max-width:1100px;margin:24px auto;padding:0 24px;display:grid;gap:24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.card h2{font-size:14px;margin:0;padding:12px 16px;border-bottom:1px solid var(--line);font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:10px 16px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+th{font-weight:500;color:var(--mut);font-size:12px}
+tr:last-child td{border-bottom:0}
+code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:var(--line)}
+.ok{background:var(--ok)}.bad{background:var(--bad)}.run{background:var(--warn);animation:p 1s infinite alternate}
+@keyframes p{to{opacity:.3}}
+button{font:inherit;font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+button:hover{border-color:var(--mut)}button:focus-visible,input:focus-visible,tr:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.acts{display:flex;gap:6px;justify-content:flex-end}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--bg)}
+pre{margin:0;padding:16px;max-height:420px;overflow:auto;font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all}
+.empty{padding:24px 16px;color:var(--mut);white-space:normal}
+#login{max-width:420px;margin:80px auto;padding:24px}
+input{font:inherit;width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);margin:8px 0 12px}
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 64 64" width="28" height="28" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#2563EB"/><g fill="#fff"><circle cx="18" cy="24" r="4.5"/><circle cx="30" cy="24" r="4.5"/><circle cx="18" cy="36" r="4.5"/><circle cx="30" cy="36" r="4.5"/><circle cx="42" cy="36" r="4.5"/><circle cx="18" cy="48" r="4.5"/><circle cx="30" cy="48" r="4.5"/><circle cx="42" cy="48" r="4.5"/></g><circle cx="50" cy="14" r="6" fill="#FDE047"/></svg>
+  <h1>cronhop</h1><span class="sp"></span><span id="status" class="m" aria-live="polite"></span>
+</header>
+
+<div id="login" class="card" hidden>
+  <h2 style="border:0;padding:0 0 8px">Enter your web token</h2>
+  <p class="m">Run <code>cronhop web-token</code> on the machine running cronhop to see it.</p>
+  <input id="tok" type="password" autocomplete="off" aria-label="Web token">
+  <button class="pri" id="go">Open dashboard</button>
+  <p id="err" role="alert" style="color:var(--bad)"></p>
+</div>
+
+<main id="app" hidden>
+  <section class="card"><h2>Jobs</h2><div class="scroll"><table>
+    <thead><tr><th>Job</th><th>Schedule</th><th>Target</th><th>Last run</th><th>Next run</th><th><span class="sr">Actions</span></th></tr></thead>
+    <tbody id="jobs"></tbody></table></div></section>
+  <section class="card"><h2><span id="htitle">Recent runs</span><button id="hall" hidden>Show all jobs</button></h2><div class="scroll"><table>
+    <thead><tr><th>Started</th><th>Job</th><th>Result</th><th>Took</th><th>Error</th></tr></thead>
+    <tbody id="hist"></tbody></table></div></section>
+  <section class="card" id="logcard" hidden><h2><span id="ltitle">Log</span><button id="lclose">Close</button></h2><pre id="log"></pre></section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let token = new URLSearchParams(location.hash.slice(1)).get('token') || localStorage.getItem('cronhop-token') || '';
+if (location.hash) history.replaceState(null, '', location.pathname); // keep the token out of the address bar
+let filter = '', timer;
+
+async function api(path, method = 'GET') {
+  const r = await fetch(path, {method, headers: {Authorization: 'Bearer ' + token}});
+  if (r.status === 401) { showLogin('That token is not valid.'); throw new Error('auth'); }
+  const b = await r.json();
+  if (!r.ok) throw new Error(b.error || r.statusText);
+  return b;
+}
+function el(tag, props = {}, ...kids) { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids); return e; }
+function ago(t) {
+  let s = Math.round((Date.now() - new Date(t)) / 1000); const future = s < 0; s = Math.abs(s);
+  const v = s < 60 ? s + 's' : s < 3600 ? Math.round(s / 60) + 'm' : s < 172800 ? Math.round(s / 3600) + 'h' : Math.round(s / 86400) + 'd';
+  return future ? 'in ' + v : v + ' ago';
+}
+function took(r) { const ms = new Date(r.end) - new Date(r.start); return ms < 1000 ? ms + 'ms' : ms < 60000 ? (ms / 1000).toFixed(1) + 's' : Math.floor(ms / 60000) + 'm ' + Math.round(ms % 60000 / 1000) + 's'; }
+const dot = cls => el('span', {className: 'dot ' + cls, ariaHidden: 'true'});
+
+async function refresh() {
+  try {
+    const [jobs, hist] = await Promise.all([api('/api/jobs'), api('/api/history' + (filter ? '?job=' + encodeURIComponent(filter) : ''))]);
+    renderJobs(jobs); renderHist(hist);
+    $('status').textContent = 'Updated ' + new Date().toLocaleTimeString();
+  } catch (e) { if (e.message !== 'auth') $('status').textContent = e.message; }
+}
+function renderJobs(jobs) {
+  $('jobs').replaceChildren(...(jobs.length ? jobs.map(j => {
+    const st = j.running ? 'run' : j.last ? (j.last.ok ? 'ok' : 'bad') : '';
+    const last = j.running ? 'running…' : j.last ? (j.last.ok ? 'ok' : 'failed') + ' · ' + ago(j.last.start) : 'never';
+    return el('tr', {},
+      el('td', {}, dot(st), el('strong', {textContent: j.name})),
+      el('td', {}, el('code', {textContent: j.schedule}), j.timezone ? el('div', {className: 'm', textContent: j.timezone}) : ''),
+      el('td', {className: 'm'}, el('code', {textContent: j.target})),
+      el('td', {textContent: last, title: j.last && j.last.error || ''}),
+      el('td', {className: 'm', textContent: j.paused ? 'paused (' + j.paused + ')' : ago(j.next)}),
+      el('td', {}, el('div', {className: 'acts'},
+        el('button', {className: 'pri', textContent: 'Run now', onclick: () => act(j.name, 'run')}),
+        el('button', {textContent: j.paused ? 'Resume' : 'Pause', onclick: () => act(j.name, j.paused ? 'resume' : 'pause')}),
+        el('button', {textContent: 'History', onclick: () => { filter = j.name; refresh(); }}))));
+  }) : [el('tr', {}, el('td', {colSpan: 6, className: 'empty', textContent: 'No jobs yet. Add some with cronhop edit or cronhop import.'}))]));
+}
+function renderHist(h) {
+  $('htitle').textContent = filter ? 'Runs of ' + filter : 'Recent runs';
+  $('hall').hidden = !filter;
+  $('hist').replaceChildren(...(h.length ? h.map(r => {
+    const tr = el('tr', {className: 'click', tabIndex: 0, title: 'Show output', onclick: () => showLog(r), onkeydown: e => { if (e.key === 'Enter') showLog(r); }},
+      el('td', {textContent: new Date(r.start).toLocaleString()}),
+      el('td', {textContent: r.job}),
+      el('td', {}, dot(r.ok ? 'ok' : 'bad'), r.ok ? 'ok' : 'failed'),
+      el('td', {className: 'm', textContent: took(r)}),
+      el('td', {className: 'm', textContent: r.error || ''}));
+    return tr;
+  }) : [el('tr', {}, el('td', {colSpan: 5, className: 'empty', textContent: 'No runs yet.'}))]));
+}
+async function act(name, what) {
+  try { await api('/api/jobs/' + encodeURIComponent(name) + '/' + what, 'POST'); setTimeout(refresh, 300); }
+  catch (e) { if (e.message !== 'auth') alert(e.message); }
+}
+async function showLog(r) {
+  try {
+    const b = await api('/api/log?job=' + encodeURIComponent(r.job) + '&file=' + encodeURIComponent(r.log));
+    $('ltitle').textContent = r.job + ' · ' + new Date(r.start).toLocaleString();
+    $('log').textContent = b.text || '(no output)';
+    $('logcard').hidden = false; $('logcard').scrollIntoView({behavior: 'smooth'});
+  } catch (e) { if (e.message !== 'auth') alert(e.message); }
+}
+function showLogin(msg) { clearInterval(timer); $('app').hidden = true; $('login').hidden = false; $('err').textContent = msg || ''; $('tok').focus(); }
+function start() { $('login').hidden = true; $('app').hidden = false; refresh(); clearInterval(timer); timer = setInterval(refresh, 5000); }
+$('go').onclick = () => { token = $('tok').value.trim(); localStorage.setItem('cronhop-token', token); start(); };
+$('tok').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
+$('hall').onclick = () => { filter = ''; refresh(); };
+$('lclose').onclick = () => { $('logcard').hidden = true; };
+if (token) { localStorage.setItem('cronhop-token', token); start(); } else showLogin();
+</script>
+<style>.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}</style>
+</body>
+</html>

@@ -1,0 +1,313 @@
+// Command cronhop runs cron jobs locally, over SSH, or as HTTP calls.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"text/tabwriter"
+	"time"
+	_ "time/tzdata" // timezone works on minimal Linux hosts without /usr/share/zoneinfo
+)
+
+var version = "dev" // set at build time
+
+const usage = `cronhop: cron jobs for local, SSH and HTTP targets
+
+Usage:
+  cronhop tray [--web ADDR]       menu bar app (also schedules, unless a service already does)
+  cronhop daemon [--web ADDR]     run the scheduler in the foreground (servers, services)
+                                  --web 127.0.0.1:8787 adds the web UI
+  cronhop install [--web ADDR]    start at login/boot: launchd on macOS, systemd on Linux
+  cronhop uninstall               remove that service (keeps config and history)
+  cronhop web-token               print the web UI access token
+  cronhop list                    show jobs, last result and next run
+  cronhop run <job>               run a job now (works even when paused)
+  cronhop next <job> [n]          show the next n run times (default 5)
+  cronhop pause <job>             stop scheduling a job
+  cronhop resume <job>            schedule it again (also clears an auto-pause)
+  cronhop history [job]           show recent runs
+  cronhop logs <job>              print the latest run's output
+  cronhop import [--target T] <file|url|ssh://host|->
+                                  import crontab lines (e.g. curl -s URL | cronhop import -)
+  cronhop edit                    open the config in $EDITOR
+  cronhop version
+
+Config: $CRONHOP_CONFIG or ~/.config/cronhop/jobs.toml
+`
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	if err := dispatch(os.Args[1], os.Args[2:]); err != nil {
+		fmt.Fprintln(os.Stderr, "cronhop:", err)
+		os.Exit(1)
+	}
+}
+
+func dispatch(cmd string, args []string) error {
+	path := configPath()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	webFlag := func() (string, error) {
+		fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+		web := fs.String("web", "", "serve the web UI on this address, e.g. 127.0.0.1:8787")
+		if err := fs.Parse(args); err != nil {
+			return "", err
+		}
+		if fs.NArg() > 0 {
+			return "", fmt.Errorf("unexpected argument %q", fs.Arg(0))
+		}
+		return *web, nil
+	}
+
+	switch cmd {
+	case "daemon":
+		web, err := webFlag()
+		if err != nil {
+			return err
+		}
+		if err := ensureConfig(path); err != nil {
+			return err
+		}
+		return serve(ctx, path, web, true)
+	case "tray":
+		web, err := webFlag()
+		if err != nil {
+			return err
+		}
+		if err := ensureConfig(path); err != nil {
+			return err
+		}
+		stop() // the tray handles quitting itself
+		return tray(path, web)
+	case "install":
+		web, err := webFlag()
+		if err != nil {
+			return err
+		}
+		return installService(path, web)
+	case "uninstall":
+		return uninstallService()
+	case "web-token":
+		t, err := webToken()
+		if err == nil {
+			fmt.Println(t)
+		}
+		return err
+	case "list", "ls":
+		return listCmd(path)
+	case "run":
+		j, err := findJob(path, args)
+		if err != nil {
+			return err
+		}
+		if r := runJob(ctx, j, os.Stdout); !r.OK {
+			return errors.New(r.Error)
+		}
+		return nil
+	case "next":
+		n := 5
+		if len(args) == 2 {
+			if _, err := fmt.Sscan(args[1], &n); err != nil || n < 1 || n > 100 {
+				return errors.New("n must be a number from 1 to 100")
+			}
+			args = args[:1]
+		}
+		j, err := findJob(path, args)
+		if err != nil {
+			return err
+		}
+		t := time.Now()
+		for i := 0; i < n; i++ {
+			t = j.sched.Next(t)
+			fmt.Println(t.Format("Mon Jan 02 2006 15:04 MST"))
+		}
+		return nil
+	case "pause", "resume":
+		j, err := findJob(path, args)
+		if err != nil {
+			return err
+		}
+		if err := setPaused(j.Name, "manual", cmd == "pause"); err != nil {
+			return err
+		}
+		if cmd == "resume" && j.Paused {
+			fmt.Println("note: paused = true is set in the config; remove it there too")
+		}
+		return nil
+	case "history":
+		job := ""
+		if len(args) > 0 {
+			job = args[0]
+		}
+		return historyCmd(job)
+	case "logs":
+		if len(args) != 1 {
+			return errors.New("usage: cronhop logs <job>")
+		}
+		last, err := lastRuns()
+		if err != nil {
+			return err
+		}
+		r, ok := last[args[0]]
+		if !ok {
+			return fmt.Errorf("no runs of %q yet", args[0])
+		}
+		f, err := os.Open(r.Log)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		_, err = io.Copy(os.Stdout, f)
+		return err
+	case "import":
+		fs := flag.NewFlagSet("import", flag.ContinueOnError)
+		target := fs.String("target", "", `where imported jobs run: "local" or ssh://user@host (default: the source host, or local)`)
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
+		if fs.NArg() != 1 {
+			return errors.New("usage: cronhop import [--target T] <file|url|ssh://host|->")
+		}
+		return importCmd(path, fs.Arg(0), *target)
+	case "edit":
+		return editCmd(path)
+	case "version":
+		fmt.Println("cronhop", version)
+		return nil
+	case "help", "-h", "--help":
+		fmt.Print(usage)
+		return nil
+	}
+	return fmt.Errorf("unknown command %q (try cronhop help)", cmd)
+}
+
+func findJob(path string, args []string) (*Job, error) {
+	if len(args) != 1 {
+		return nil, errors.New("give exactly one job name")
+	}
+	return findJobByName(path, args[0])
+}
+
+func findJobByName(path, name string) (*Job, error) {
+	jobs, err := loadConfig(path)
+	if err != nil {
+		return nil, err
+	}
+	for _, j := range jobs {
+		if j.Name == name {
+			return j, nil
+		}
+	}
+	return nil, fmt.Errorf("no job named %q", name)
+}
+
+// ensureConfig creates the config with examples if it doesn't exist yet.
+func ensureConfig(path string) error {
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(exampleConfig), 0o600)
+}
+
+func listCmd(path string) error {
+	jobs, err := loadConfig(path)
+	if err != nil {
+		return err
+	}
+	last, err := lastRuns()
+	if err != nil {
+		return err
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "NAME\tSCHEDULE\tTARGET\tLAST\tNEXT")
+	now := time.Now()
+	paused := readPaused()
+	for _, j := range jobs {
+		status := "never"
+		if r, ok := last[j.Name]; ok {
+			status = result(r) + " " + ago(now.Sub(r.Start))
+		}
+		next := "in " + ago(j.sched.Next(now).Sub(now))
+		if j.Paused {
+			next = "paused (config)"
+		} else if why := paused[j.Name]; why != "" {
+			next = "paused (" + why + ")"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", j.Name, j.Schedule, j.displayTarget(), status, next)
+	}
+	return w.Flush()
+}
+
+func historyCmd(job string) error {
+	runs, err := readRuns()
+	if err != nil {
+		return err
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "START\tJOB\tRESULT\tTOOK\tERROR")
+	shown := 0
+	for i := len(runs) - 1; i >= 0 && shown < 20; i-- {
+		r := runs[i]
+		if job != "" && r.Job != job {
+			continue
+		}
+		shown++
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.Start.Format("Jan 02 15:04:05"), r.Job, result(r),
+			r.End.Sub(r.Start).Round(time.Millisecond), r.Error)
+	}
+	return w.Flush()
+}
+
+func result(r Run) string {
+	if r.OK {
+		return "ok"
+	}
+	return "FAIL"
+}
+
+func ago(d time.Duration) string {
+	if d < 0 {
+		d = -d
+	}
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
+}
+
+func editCmd(path string) error {
+	if err := ensureConfig(path); err != nil {
+		return err
+	}
+	editor := os.Getenv("EDITOR")
+	if editor == "" {
+		editor = "vi"
+	}
+	cmd := exec.Command("/bin/sh", "-c", editor+` "$1"`, "sh", path) // $EDITOR may include flags
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return err
+	}
+	_, err := loadConfig(path)
+	return err
+}

@@ -1,0 +1,51 @@
+# Design log
+
+Short records of decisions and why. Add new entries at the bottom.
+
+**D-001 Go, one static binary.** Fast to start, small, cross-compiles to macOS and Linux, no runtime to install.
+
+**D-002 Use the system `ssh`, not a Go SSH library.** Users' `~/.ssh/config`, agent, keys, ProxyJump and known_hosts work unchanged. `BatchMode=yes` so a job never hangs on a password prompt.
+
+**D-003 Config is one TOML file.** Easy to read, diff, version and share. No database.
+
+**D-004 No IPC.** The daemon, CLI and (soon) the tray share the config and history files. Less code, nothing to keep in sync.
+
+**D-005 Our own scheduling loop on wall-clock time.** `robfig/cron` only parses schedules. A loop that wakes at least every 30s sees laptop sleep, config edits and missed runs, with no extra watcher.
+
+**D-006 Missed runs.** If a run is more than 1 minute late (asleep, off), `run-once` (default) runs it once and `skip` drops it. A backlog never causes a burst.
+
+**D-007 No overlap.** If a job is still running when it's due again, the new run is skipped and logged.
+
+**D-008 Import, don't manage, remote crontabs.** `cronhop import ssh://host` reads `crontab -l` and the jobs then run from cronhop. We never edit a server's crontab.
+
+**D-009 Untrusted imports start paused.** Jobs imported from a URL or stdin are arbitrary commands, so they're written with `paused = true` for review.
+
+**D-010 History is append-only JSONL plus one log file per run.** Plain files, greppable. The last 50 logs are kept per job.
+
+**D-011 Three dependencies.** `robfig/cron/v3`, `BurntSushi/toml` and `fyne.io/systray`.
+
+**D-012 Ideas from hosted cron services (cron-job.org).** Took: HTTP method, headers, body and basic auth; alerts on failure and recovery; auto-pause after N failures in a row; a preview of upcoming runs; per-job timezone. Left out: accounts, a hosted API, status pages, SSL-expiry checks. Those need a server, and cronhop has none.
+
+**D-013 Alert on state changes, not on every failure.** One alert when a job starts failing, one when it recovers, one when it's auto-paused. A job failing every minute doesn't flood a channel.
+
+**D-014 One webhook format for all chat tools.** The JSON includes both `text` (Slack, Telegram) and `content` (Discord), so no per-service code is needed.
+
+**D-015 Pause state lives in `paused.json`, not the config.** `pause`, `resume`, auto-pause and (soon) the tray never rewrite the user's TOML, so comments and formatting stay. `paused = true` in the config still works for imports.
+
+**D-016 Embed timezone data.** `time/tzdata` adds about 450 KB but makes `timezone` work on minimal Linux images that have no zoneinfo.
+
+**D-017 Logo: the schedule grid.** A 3x3 grid of dots (a schedule) with one slot hopping out to the corner (a job sent to a remote host). Blue `#2563EB`, white dots, yellow `#FDE047` hop. The menu bar icon is the same mark in black on transparent, so macOS recolors it for light and dark menu bars. Files: `assets/logo.svg`, `assets/tray.svg`, `assets/wordmark.svg`.
+
+**D-018 One scheduler per machine, enforced by a lock.** The daemon, the tray and a service all try `flock` on `scheduler.lock`. Whoever gets it schedules; the others become view and control panels. Jobs never run twice, and you can open the tray while a service runs.
+
+**D-019 Web UI: one embedded page, token on every API call.** No framework or build step: one HTML file embedded in the binary. The token (random, stored 0600) goes in an `Authorization` header, which browsers can't send cross-site without CORS, so this also blocks CSRF and DNS-rebinding tricks. The page takes the token from the URL hash (never sent to the server or logs) and removes it from the address bar.
+
+**D-020 Services: launchd on macOS, systemd on Linux.** macOS gets a login agent running the tray, since a menu bar needs a login session. Linux gets `cronhop daemon`: a system service as root, otherwise a user service with lingering. The unit sets `HOME` and `PATH`, because system services get neither and jobs need both.
+
+**D-021 Releases: plain GitHub Actions, no goreleaser.** Linux builds are pure Go (cross-compiled). macOS builds need cgo for the menu bar, so they run on a Mac runner. `install.sh` downloads the right archive and checks it against `checksums.txt`.
+
+**D-022 The tray icon is drawn in code.** The grid logo is a few circles, so `icon.go` renders the PNG (template icon on macOS, the blue tile on Linux) instead of shipping image files.
+
+## Not doing (yet)
+
+Web UI, settings window, editing remote crontabs, multi-user, secret storage, `@reboot`, status pages and badges, email alerts (use a webhook-to-email service).
