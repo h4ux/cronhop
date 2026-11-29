@@ -143,3 +143,19 @@ func TestFindControllers(t *testing.T) {
 		t.Fatalf("after allowing the tag: %+v", found)
 	}
 }
+
+func TestKnocks(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	if len(recentKnocks()) != 0 {
+		t.Fatal("knocks before any")
+	}
+	tagged := &apitype.WhoIsResponse{Node: &tailcfg.Node{Name: "boss.example.ts.net.", Tags: []string{"tag:ctl"}}, UserProfile: &tailcfg.UserProfile{}}
+	person := &apitype.WhoIsResponse{Node: &tailcfg.Node{Name: "laptop.example.ts.net."}, UserProfile: &tailcfg.UserProfile{LoginName: "me@example.com"}}
+	recordKnock(tagged)
+	recordKnock(person)
+	recordKnock(tagged) // again: one entry, now the newest
+	ks := recentKnocks()
+	if len(ks) != 2 || ks[0].Name != "boss" || ks[0].Allow != "tag:ctl" || ks[1].Allow != "me@example.com" {
+		t.Fatalf("knocks: %+v", ks)
+	}
+}

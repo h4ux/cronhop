@@ -284,7 +284,7 @@ On each server:
 cronhop fleet join
 ```
 
-On Tailscale, `fleet join` finds the controller on your tailnet and asks whether to let it manage this machine (`--yes` allows it without asking). The controller does the reverse: **Settings → Fleet** and `cronhop fleet scan` list the Linux and Mac devices on your tailnet that aren't in the fleet yet, each with one command to copy and run there. On Linux that's the install script with `--join`, which installs cronhop and joins in one go:
+On Tailscale, `fleet join` finds the controller and asks whether to let it manage this machine (`--yes` allows it without asking). It finds it either way round: by asking the devices on your tailnet, or, when your Tailscale access rules don't let servers reach the controller, by noticing the controller knocking (it looks in on every device about once a minute). The controller does the reverse: **Settings → Fleet** and `cronhop fleet scan` list the Linux and Mac devices on your tailnet that aren't in the fleet yet, each with one command to copy and run there. On Linux that's the install script with `--join`, which installs cronhop and joins in one go:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/h4ux/cronhop/main/install.sh | sh -s -- --join

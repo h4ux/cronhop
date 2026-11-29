@@ -407,6 +407,9 @@ func tailscaleGuard(next http.Handler, token string) http.Handler {
 		}
 		self := st.User[st.Self.UserID].LoginName
 		if !tailnetAllowed(who, self, readGlobals(configPath()).TailnetAllow, st.Self.Tags != nil && st.Self.Tags.Len() > 0) {
+			if r.Header.Get("X-Cronhop") == "controller" {
+				recordKnock(who) // so `cronhop fleet join` here can offer to let it in
+			}
 			http.Error(w, "not allowed in; to let it in, run on this machine: cronhop fleet allow "+allowName(who), http.StatusForbidden)
 			return
 		}
@@ -937,4 +940,46 @@ func fleetCandidates(ctx context.Context) ([]fleetCandidate, error) {
 		return out[i].Name < out[k].Name
 	})
 	return out, nil
+}
+
+// A knock is a controller that tried to reach this member over Tailscale and was turned away. Controllers look in
+// on every device about once a minute, so this finds the controller even when Tailscale's access rules don't let
+// this machine reach it.
+type knock struct {
+	Name  string    `json:"name"`
+	Allow string    `json:"allow"`
+	At    time.Time `json:"at"`
+}
+
+var knockMu sync.Mutex
+
+func knocksPath() string { return filepath.Join(fleetDir(), "knocks.json") }
+
+func recordKnock(who *apitype.WhoIsResponse) {
+	name := "a controller"
+	if who.Node != nil && who.Node.Name != "" {
+		name = strings.Split(who.Node.Name, ".")[0]
+	}
+	k := knock{name, allowName(who), time.Now()}
+	knockMu.Lock()
+	defer knockMu.Unlock()
+	var ks []knock
+	readJSONFile(knocksPath(), &ks)
+	ks = slices.DeleteFunc(ks, func(o knock) bool { return o.Name == k.Name || time.Since(o.At) > 24*time.Hour })
+	ks = append(ks, k)
+	if len(ks) > 10 {
+		ks = ks[len(ks)-10:]
+	}
+	writeJSONFile(knocksPath(), ks)
+}
+
+// recentKnocks are the controllers turned away here in the last day, newest first.
+func recentKnocks() []knock {
+	knockMu.Lock()
+	defer knockMu.Unlock()
+	var ks []knock
+	readJSONFile(knocksPath(), &ks)
+	ks = slices.DeleteFunc(ks, func(k knock) bool { return time.Since(k.At) > 24*time.Hour })
+	slices.Reverse(ks)
+	return ks
 }

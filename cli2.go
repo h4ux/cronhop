@@ -317,9 +317,30 @@ func fleetCmd(ctx context.Context, path string, args []string) error {
 // offerControllers looks for controllers on the tailnet and offers to let in each one that can't connect yet.
 func offerControllers(ctx context.Context, path string, yes bool) error {
 	fmt.Println("looking for cronhop controllers on your tailnet...")
-	found, err := findControllers(ctx, readGlobals(path).TailnetAllow)
+	allow := readGlobals(path).TailnetAllow
+	found, err := findControllers(ctx, allow)
 	if err != nil {
 		return err
+	}
+	// Controllers that knocked here and were turned away: found even when this machine can't reach them.
+	addKnocks := func() {
+		for _, k := range recentKnocks() {
+			if !slices.ContainsFunc(found, func(f foundController) bool { return f.Name == k.Name }) {
+				found = append(found, foundController{Name: k.Name, Allow: k.Allow, Allowed: slices.Contains(allow, k.Allow)})
+			}
+		}
+	}
+	addKnocks()
+	if len(found) == 0 {
+		fmt.Println("none answered yet; waiting up to a minute for your controller to look in...")
+		for end := time.Now().Add(75 * time.Second); len(found) == 0 && time.Now().Before(end); {
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(2 * time.Second):
+			}
+			addKnocks()
+		}
 	}
 	if len(found) == 0 {
 		fmt.Println("none found. Check that:\n" +
