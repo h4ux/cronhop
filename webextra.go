@@ -57,6 +57,14 @@ func extraRoutes(mux *http.ServeMux, path string, api apiFunc, readJSON func(*ht
 		}
 		return map[string]bool{"ok": true}, setSecret(r.PathValue("name"), in.Value)
 	}))
+	// A value is shown only when asked for, and never through the fleet (see fleetBlocked).
+	mux.Handle("GET /api/secrets/{name}/value", api(func(r *http.Request) (any, error) {
+		if !slices.Contains(secretNames(), r.PathValue("name")) {
+			return nil, fmt.Errorf("no secret named %s", r.PathValue("name"))
+		}
+		v, err := getSecret(r.PathValue("name"))
+		return map[string]string{"value": v}, err
+	}))
 	mux.Handle("DELETE /api/secrets/{name}", api(func(r *http.Request) (any, error) {
 		return map[string]bool{"ok": true}, deleteSecret(r.PathValue("name"))
 	}))

@@ -24,7 +24,8 @@ func TestFleetConfig(t *testing.T) {
 		t.Fatalf("v0.8 tailnet = true is %q, want member", r)
 	}
 	for path, blocked := range map[string]bool{"/api/fleet/hello": false, "/api/jobs": false,
-		"/api/fleet": true, "/api/fleet/claim": true, "/api/fleet/machines": true, "/api/peers": true, "/api/peers/x/jobs": true} {
+		"/api/fleet": true, "/api/fleet/claim": true, "/api/fleet/machines": true, "/api/peers": true, "/api/peers/x/jobs": true,
+		"/api/secrets/X/value": true, "/api/secrets/X": false} {
 		if fleetBlocked(path) != blocked {
 			t.Errorf("fleetBlocked(%s) = %v", path, !blocked)
 		}

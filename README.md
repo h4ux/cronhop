@@ -205,7 +205,7 @@ Authorization = "Bearer {{secret.API_TOKEN}}"
 - On macOS values are kept in your login Keychain; on Linux in `~/.local/state/cronhop/secrets.json` (readable only by you). `CRONHOP_SECRET_<NAME>` in the environment overrides both, for containers and CI.
 - Secret values are hidden as `[secret]` in run output and errors.
 - A token typed straight into a job's header (`Authorization`, `Cookie`, `X-API-Key`...) in the dashboard, or in an imported file, is moved into a secret automatically. `cronhop secret lift` does the same for jobs written by hand.
-- Manage them in Settings → Secrets: set, change, delete, and see which jobs use each one. Values are never shown again.
+- Manage them in the dashboard's **Secrets** window (or **Secrets…** in the menu bar): add, show, edit and delete them, and see which jobs use each one. A value is shown only when you click Show, and never through the fleet: the controller can change a machine's secrets but not read them.
 
 ### Success checks, retries and chains
 
@@ -262,7 +262,7 @@ How a machine is reached depends on whether it runs [Tailscale](https://tailscal
   Or paste it in Settings → Fleet → Add machine. The first controller to add the machine is the only one let in from then on. Keep the address private until it's added. To pair again (a new controller, or a leaked address), run `cronhop fleet reset` on the machine for a new one.
 - A server on Tailscale whose controller isn't: start cronhop there with `CRONHOP_FLEET_VIA=tailcat` to use tailcat anyway.
 
-`cronhop fleet` shows where a machine stands; `cronhop fleet leave` takes it out. The fleet runs in the process that schedules jobs (the menu bar app or the service). tailcat connects through Tailscale's free relays (`tailcat.dev`) to set up the tunnel, then goes direct when the network allows; your jobs and data are encrypted end to end either way.
+On the controller, the menu bar's **Machines** menu lists them too, and opens the dashboard on the one you pick. `cronhop fleet` shows where a machine stands; `cronhop fleet leave` takes it out. The fleet runs in the process that schedules jobs (the menu bar app or the service). tailcat connects through Tailscale's free relays (`tailcat.dev`) to set up the tunnel, then goes direct when the network allows; your jobs and data are encrypted end to end either way.
 
 ### Status page and badges
 

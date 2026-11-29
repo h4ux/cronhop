@@ -310,7 +310,8 @@ func serveTailcatMember(ctx context.Context, mk memberKey, handler http.Handler,
 
 // fleetBlocked: the fleet's own settings are managed on each machine, never through another one.
 func fleetBlocked(path string) bool {
-	return strings.HasPrefix(path, "/api/peers") || strings.HasPrefix(path, "/api/fleet") && path != "/api/fleet/hello"
+	return strings.HasPrefix(path, "/api/peers") || strings.HasPrefix(path, "/api/fleet") && path != "/api/fleet/hello" ||
+		strings.HasPrefix(path, "/api/secrets/") && strings.HasSuffix(path, "/value") // values stay on their machine
 }
 
 // fleetPass hands an admitted fleet request to the dashboard's API, signed in.

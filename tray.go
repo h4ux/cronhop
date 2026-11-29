@@ -4,18 +4,21 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"fyne.io/systray"
 )
 
 const recentSlots = 5
+const machineSlots = 12
 
 type trayJob struct {
 	item, run, pause, logs *systray.MenuItem
@@ -64,7 +67,11 @@ func trayReady(ctx context.Context, path string) {
 
 	var names []string
 	var items map[string]*trayJob
-	var header, pauseAll, updItem *systray.MenuItem
+	var header, pauseAll, updItem, machinesItem *systray.MenuItem
+	var machineItems [machineSlots]*systray.MenuItem
+	var fleetMu sync.Mutex
+	var fleetNames []string // what the machine slots show, for their clicks
+	fleetBusy := false
 	stop := make(chan struct{})
 
 	build := func(jobs []*Job) {
@@ -87,6 +94,28 @@ func trayReady(ctx context.Context, path string) {
 		onClick(stop, systray.AddMenuItem("Open cronhop…", "Jobs, history and settings"), dash(""))
 		onClick(stop, systray.AddMenuItem("New job…", ""), dash("new"))
 		onClick(stop, systray.AddMenuItem("Import crontab…", ""), dash("import"))
+		onClick(stop, systray.AddMenuItem("Secrets…", "Tokens and passwords your jobs use"), dash("secrets"))
+		// The fleet's machines, on the controller: each opens the dashboard on that machine.
+		machinesItem = systray.AddMenuItem("Machines", "Other computers in the fleet")
+		onClick(stop, machinesItem.AddSubMenuItem("This machine", ""), dash(""))
+		for i := range machineItems {
+			machineItems[i] = machinesItem.AddSubMenuItem("", "")
+			machineItems[i].Hide()
+			onClick(stop, machineItems[i], func() {
+				fleetMu.Lock()
+				name := ""
+				if i < len(fleetNames) {
+					name = fleetNames[i]
+				}
+				fleetMu.Unlock()
+				if name != "" {
+					dash("machine:" + url.QueryEscape(name))()
+				}
+			})
+		}
+		machinesItem.AddSeparator()
+		onClick(stop, machinesItem.AddSubMenuItem("Add a machine…", "Settings → Fleet"), dash("settings"))
+		machinesItem.Hide()
 		systray.AddSeparator()
 		for _, j := range jobs {
 			names = append(names, j.Name)
@@ -238,7 +267,38 @@ func trayReady(ctx context.Context, path string) {
 		case cfgErr != nil:
 			header.SetTitle("Config error: " + truncate(cfgErr.Error(), 60))
 		default:
-			header.SetTitle(fmt.Sprintf("cronhop · %d jobs", len(jobs)))
+			header.SetTitle(fmt.Sprintf("cronhop %s · %d jobs", strings.TrimPrefix(version, "v"), len(jobs)))
+		}
+		if readGlobals(path).fleetRole() != "controller" {
+			machinesItem.Hide()
+		} else {
+			machinesItem.Show()
+			fleetMu.Lock()
+			if !fleetBusy { // finding machines can take seconds; never hold up the menu for it
+				fleetBusy = true
+				go func() {
+					peers, _ := fleetPeers(ctx)
+					fleetMu.Lock()
+					defer fleetMu.Unlock()
+					fleetBusy = false
+					fleetNames = fleetNames[:0]
+					for i, it := range machineItems {
+						if i >= len(peers) {
+							it.Hide()
+							continue
+						}
+						p := peers[i]
+						fleetNames = append(fleetNames, p.Name)
+						state := "online"
+						if !p.Online {
+							state = "offline"
+						}
+						it.SetTitle(fmt.Sprintf("%s   %s · %s", p.Name, p.Via, state))
+						it.Show()
+					}
+				}()
+			}
+			fleetMu.Unlock()
 		}
 		if u := readUpdateInfo(); u.Available {
 			updItem.SetTitle("Update available: " + u.Latest + "…")

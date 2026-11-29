@@ -15,7 +15,7 @@ header h1{font-size:18px;margin:0;font-weight:600;letter-spacing:-.02em}
 .sp{flex:1}.m{color:var(--mut)}#status{font-size:13px;margin-right:8px}
 main{max-width:1100px;margin:24px auto;padding:0 24px;display:grid;gap:24px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.card h2{font-size:14px;margin:0;padding:12px 16px;border-bottom:1px solid var(--line);font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.card h2{font-size:14px;margin:0;padding:12px 16px;border-bottom:1px solid var(--line);font-weight:600;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;align-items:center}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse}
 th,td{text-align:left;padding:10px 16px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
@@ -46,7 +46,7 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);co
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog form{display:flex;flex-direction:column;max-height:90vh}
 .dh{padding:16px 20px;border-bottom:1px solid var(--line);font-weight:600;font-size:16px}
-.db{padding:16px 20px;display:grid;gap:14px;overflow:auto}
+.db{padding:16px 20px;display:grid;gap:14px;overflow:auto}.db:focus,.db:focus-visible{outline:none}
 .df{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center}
 label.f{display:grid;gap:5px;font-size:13px;font-weight:500;align-content:start}
 label.f small,.hint{font-weight:400;color:var(--mut);font-size:12px}
@@ -75,7 +75,7 @@ details[open] summary{margin-bottom:12px}
 [data-status=ok]{border-left-color:#16a34a}[data-status=failed]{border-left-color:#dc2626}[data-status=running]{border-left-color:#d97706}
 [data-status=paused]{border-left-color:#6366f1}[data-status=skipped]{border-left-color:#94a3b8}
 .sums{display:flex;gap:6px;flex-wrap:wrap}
-.jrow{display:grid;grid-template-columns:minmax(0,1fr) 150px auto;gap:16px;align-items:center;padding:12px 16px}
+.jrow{display:grid;grid-template-columns:minmax(0,1fr) 190px auto;gap:16px;align-items:center;padding:12px 16px}
 .jmain{cursor:pointer;min-width:0;display:grid;gap:4px;border-radius:8px}
 .jmain:hover strong{text-decoration:underline}
 .jname{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -114,8 +114,9 @@ fieldset.sec:not(:has(>:not(legend):not([hidden]))){padding-top:0;padding-bottom
 .stack{display:grid;gap:12px}
 .lbl{font-size:13px;font-weight:500}
 .hdrs{display:grid;gap:6px}
-.hdr{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) 36px;gap:6px}
-.hdr button{padding:0;height:36px;width:36px;color:var(--mut)}.rm{padding:4px 9px}
+.hdr{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) auto;gap:6px}
+.hdr button{height:36px}.hdr button.x{padding:0;width:36px;color:var(--mut)}
+.sval{display:flex;gap:6px;align-items:center;min-width:0}.sval code{overflow-wrap:anywhere;min-width:0}.sval input{flex:1}.rm{padding:4px 9px}
 button.add{display:block;justify-self:start;font-size:13px;padding:2px 0;border:0;background:none;color:var(--acc)}
 button.add:hover{text-decoration:underline}
 .rule{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px;background:var(--bg)}
@@ -131,20 +132,24 @@ button.add:hover{text-decoration:underline}
 .tag{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:11px;color:var(--mut);white-space:nowrap}
 .s-system{background:#f3e8ff;color:#6b21a8}@media (prefers-color-scheme:dark){.s-system{background:#3b0764;color:#e9d5ff}}
 [data-status=system]{border-left-color:#a855f7}
-#machineBox{display:flex;gap:6px;align-items:center;font-size:13px}#machineBox select{width:auto;max-width:220px;padding:4px 8px}
+#machineBox{display:flex;gap:6px;align-items:center;font-size:13px}#machineBox select{width:auto;max-width:220px;height:32px;padding:4px 28px 4px 10px;background-position:right 8px center}
 .remote header{box-shadow:inset 0 -3px 0 var(--acc)}
 .fleet{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;padding:12px 16px}
 .mcard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:6px;cursor:pointer;background:var(--bg)}
 .mcard:hover{border-color:var(--acc)}.mcard.cur{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
 .srow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 0}
+.srow.sec-row{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;padding:8px 0}
+@media (max-width:560px){.row{grid-template-columns:minmax(0,1fr)}.row[style]{grid-template-columns:90px minmax(0,1fr)!important}
+  .seg label{font-size:12px;padding:7px 3px}.db{padding:14px}.srow.sec-row{grid-template-columns:minmax(0,1fr) auto}.srow.sec-row .sval{grid-column:1/-1;grid-row:2}
+  .hdr:has(.x){grid-template-columns:minmax(0,1fr) 36px;grid-auto-flow:dense}.hdr:has(.x) input:nth-child(2){grid-column:1/-1}}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font:12px ui-monospace,Menlo,monospace}.kv span:nth-child(odd){color:var(--mut)}
 </style>
 </head>
 <body>
 <header>
   <svg viewBox="0 0 64 64" width="28" height="28" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#2563EB"/><g fill="#fff"><circle cx="18" cy="24" r="4.5"/><circle cx="30" cy="24" r="4.5"/><circle cx="18" cy="36" r="4.5"/><circle cx="30" cy="36" r="4.5"/><circle cx="42" cy="36" r="4.5"/><circle cx="18" cy="48" r="4.5"/><circle cx="30" cy="48" r="4.5"/><circle cx="42" cy="48" r="4.5"/></g><circle cx="50" cy="14" r="6" fill="#FDE047"/></svg>
-  <h1>cronhop</h1><span id="machineBox" hidden><span class="m">on</span><select id="machine" aria-label="Machine"></select></span><span class="sp"></span><span id="status" class="m" aria-live="polite"></span>
-  <span id="topacts" hidden style="display:flex;gap:8px"><button id="bImport">Import</button><button id="bSettings">Settings</button><button id="bNew" class="pri">New job</button></span>
+  <h1>cronhop</h1><span id="ver" class="m" style="font-size:12px"></span><span id="machineBox" hidden><span class="m">on</span><select id="machine" aria-label="Machine"></select></span><span class="sp"></span><span id="status" class="m" aria-live="polite"></span>
+  <span id="topacts" hidden style="display:flex;gap:8px"><button id="bImport">Import</button><button id="bSecrets">Secrets</button><button id="bSettings">Settings</button><button id="bNew" class="pri">New job</button></span>
 </header>
 
 <div id="login" class="card" hidden>
@@ -312,6 +317,18 @@ button.add:hover{text-decoration:underline}
   <div class="df"><span class="sp"></span><button type="button" data-close>Cancel</button><button type="button" id="iPreview">Preview</button><button class="pri" id="iDo" disabled>Import</button></div>
 </form></dialog>
 
+<dialog id="dSecrets" aria-labelledby="secTitle"><form method="dialog" novalidate>
+  <div class="dh" id="secTitle">Secrets</div>
+  <div class="db">
+      <p class="hint" style="margin:0">Use a secret in a job as <code>{{secret.NAME}}</code>, for example the header <code>Authorization: Bearer {{secret.API_TOKEN}}</code>. Values are kept in <span id="secStore">a safe place</span>, are shown only when you ask, and are hidden in run output. A token typed straight into a job's header is moved here when you save.</p>
+      <div id="secList" class="rows"></div>
+      <span class="lbl">Add a secret</span>
+      <div class="hdr" style="margin-top:-8px"><input id="secName" placeholder="NAME" aria-label="Secret name" autocomplete="off"><input id="secVal" type="password" placeholder="Value" aria-label="Secret value" autocomplete="new-password"><button type="button" id="secAdd">Save</button></div>
+      <div><button type="button" id="secLift">Move tokens from jobs into secrets</button> <span id="secOut" class="hint" aria-live="polite"></span></div>
+      <p class="err" id="secErr" role="alert"></p></div>
+  <div class="df"><span class="sp"></span><button type="button" data-close>Close</button></div>
+</form></dialog>
+
 <dialog id="dSettings" aria-labelledby="sTitle"><form method="dialog" id="fSettings" novalidate>
   <div class="dh" id="sTitle">Settings</div>
   <div class="db">
@@ -329,15 +346,12 @@ button.add:hover{text-decoration:underline}
       <small class="hint">Runs older than this, and their output, are removed. Over the size limit, the oldest output goes first. Checked every hour; uptime needs 30 days to show the 30-day figure.</small>
     </fieldset>
     <fieldset class="sec"><legend>Secrets</legend>
-      <p class="hint" style="margin:0">Use a secret in a job as <code>{{secret.NAME}}</code>, for example the header <code>Authorization: Bearer {{secret.API_TOKEN}}</code>. Values are kept in <span id="secStore">a safe place</span>, are never shown again, and are hidden in run output. A token typed straight into a job's header is moved here when you save.</p>
-      <div id="secList" class="rows"></div>
-      <div class="hdr"><input id="secName" placeholder="NAME" aria-label="Secret name" autocomplete="off"><input id="secVal" type="password" placeholder="Value" aria-label="Secret value" autocomplete="new-password"><button type="button" id="secAdd">Save</button></div>
-      <div><button type="button" id="secLift">Move tokens from jobs into secrets</button> <span id="secOut" class="hint" aria-live="polite"></span></div>
+      <div><button type="button" id="sOpenSecrets">Manage secrets…</button> <span class="hint">Tokens and passwords your jobs use as <code>{{secret.NAME}}</code>.</span></div>
     </fieldset>
     <fieldset class="sec" id="tnBox"><legend>Fleet: all your machines in one dashboard</legend>
       <p class="hint" style="margin:0">Pick one cronhop as the <strong>controller</strong>: its dashboard shows and manages the jobs of every machine that <strong>joins</strong>, with no ports opened. A machine running <a href="https://tailscale.com" target="_blank" rel="noopener">Tailscale</a> is reached over your tailnet and shows up by itself. Any other machine is reached over <a href="https://github.com/tailscale/tailcat" target="_blank" rel="noopener">tailcat</a> (Tailscale's encrypted tunnels, no account needed): it gets a private address that you add here once, and from then on only this controller gets in.</p>
       <div class="row"><label class="f">This machine <select name="flRole"><option value="">not in a fleet</option><option value="controller">controller: manages the others</option><option value="member">member: managed by the controller</option></select></label>
-        <label class="f">Also allow (Tailscale) <input name="tnAllow" placeholder="friend@example.com, tag:servers" autocomplete="off"><small>Other Tailscale logins or tags, besides you (comma-separated).</small></label></div>
+        <label class="f" id="tnAllowBox">Also allow (Tailscale) <input name="tnAllow" placeholder="friend@example.com, tag:servers" autocomplete="off"><small>Other Tailscale logins or tags, besides you (comma-separated).</small></label></div>
       <p class="hint" id="tnState" style="margin:0" aria-live="polite"></p>
       <div id="flAdd" hidden>
         <div id="flList" class="rows"></div>
@@ -675,7 +689,7 @@ function addRow(box, a = '', b = '', ph = ['Header', 'Value'], lists = ['hdrName
   if (lists[1]) i2.setAttribute('list', lists[1]);
   const mark = () => i2.classList.toggle('sec', /\{\{\s*secret\./.test(i2.value));
   i2.addEventListener('input', mark); mark();
-  row.append(i1, i2, el('button', {type: 'button', textContent: '×', title: 'Remove', 'aria-label': 'Remove', onclick: () => row.remove()}));
+  row.append(i1, i2, el('button', {type: 'button', className: 'x', textContent: '×', title: 'Remove', 'aria-label': 'Remove', onclick: () => row.remove()}));
   $(box).append(row);
   return i1;
 }
@@ -999,7 +1013,6 @@ async function openSettings() {
   $('sTitle').textContent = machine ? 'Settings: ' + machine : 'Settings';
   $('tnBox').hidden = !!machine; // a machine's fleet settings are managed on the machine itself
   if (!machine) loadTailnet();
-  loadSecrets();
   try {
     const s = await api('/api/settings'); FS.notify.value = s.notify || ''; FS.check_updates.checked = s.check_updates;
     FS.status_page.checked = s.status_page; showStatusLinks();
@@ -1046,28 +1059,60 @@ FS.status_page.onchange = showStatusLinks;
 
 // secrets
 async function loadSecrets() {
+  $('secErr').textContent = '';
   try {
     const r = await api('/api/secrets');
     $('secStore').textContent = r.store;
-    $('secList').replaceChildren(...(r.secrets.length ? r.secrets.map(x => el('div', {className: 'srow'},
-      el('div', {}, el('code', {textContent: x.name}), ' ', x.missing ? el('span', {className: 'sb s-failed', textContent: 'not set'}) : '',
-        el('div', {className: 'hint', textContent: x.used_by && x.used_by.length ? 'Used by ' + x.used_by.join(', ') : 'Not used by any job'})),
-      el('button', {type: 'button', textContent: x.missing ? 'Set' : 'Change', onclick: () => { $('secName').value = x.name; $('secVal').value = ''; $('secVal').focus(); }}),
-      x.missing ? el('span') : el('button', {type: 'button', className: 'danger', textContent: 'Delete', onclick: async () => {
-        if (!confirm('Delete the secret ' + x.name + '?' + (x.used_by && x.used_by.length ? ' ' + x.used_by.join(', ') + ' will fail until it is set again.' : ''))) return;
-        try { await api('/api/secrets/' + encodeURIComponent(x.name), 'DELETE'); loadSecrets(); } catch (e) { showErr(e, 'sErr'); }
-      }}))) : [el('p', {className: 'hint', style: 'margin:0', textContent: 'No secrets yet.'})]));
-  } catch (e) { showErr(e, 'sErr'); }
+    $('secList').replaceChildren(...(r.secrets.length ? r.secrets.map(secretRow) : [el('p', {className: 'hint', style: 'margin:0', textContent: 'No secrets yet. Add one below.'})]));
+  } catch (e) { showErr(e, 'secErr'); }
 }
+// One secret: its name and use, its value hidden until asked for, and edit/delete.
+function secretRow(x) {
+  const val = el('div', {className: 'sval'}), acts = el('div', {className: 'acts'});
+  const reveal = () => api('/api/secrets/' + encodeURIComponent(x.name) + '/value').then(r => r.value);
+  const hidden = () => { val.replaceChildren(el('span', {className: 'm', textContent: x.missing ? 'not set' : '••••••••'})); show(); };
+  const show = () => acts.replaceChildren(
+    ...(x.missing || machine ? [] : [el('button', {type: 'button', textContent: 'Show', onclick: async () => {
+      try { val.replaceChildren(el('code', {textContent: await reveal()})); acts.firstChild.textContent = 'Hide'; acts.firstChild.onclick = hidden; } catch (e) { showErr(e, 'secErr'); } }}),]),
+    el('button', {type: 'button', textContent: x.missing ? 'Set' : 'Edit', onclick: edit}),
+    ...(x.missing ? [] : [el('button', {type: 'button', className: 'danger', textContent: 'Delete', onclick: async () => {
+      if (!confirm('Delete the secret ' + x.name + '?' + (x.used_by && x.used_by.length ? ' ' + x.used_by.join(', ') + ' will fail until it is set again.' : ''))) return;
+      try { await api('/api/secrets/' + encodeURIComponent(x.name), 'DELETE'); loadSecrets(); } catch (e) { showErr(e, 'secErr'); } }})]));
+  async function edit() {
+    const inp = el('input', {type: 'text', autocomplete: 'off', spellcheck: false, placeholder: 'New value'});
+    inp.setAttribute('aria-label', 'Value of ' + x.name);
+    if (!x.missing && !machine) try { inp.value = await reveal(); } catch {}
+    const save = async () => {
+      if (!inp.value) { inp.focus(); return; }
+      try { await api('/api/secrets/' + encodeURIComponent(x.name), 'PUT', {value: inp.value}); $('secOut').textContent = 'Saved ' + x.name + '.'; loadSecrets(); } catch (e) { showErr(e, 'secErr'); }
+    };
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hidden(); } };
+    val.replaceChildren(inp);
+    acts.replaceChildren(el('button', {type: 'button', className: 'pri', textContent: 'Save', onclick: save}), el('button', {type: 'button', textContent: 'Cancel', onclick: hidden}));
+    inp.focus();
+  }
+  hidden();
+  return el('div', {className: 'srow sec-row'},
+    el('div', {style: 'min-width:0;display:grid;gap:2px'}, el('code', {textContent: x.name}),
+      el('div', {className: 'hint', textContent: x.used_by && x.used_by.length ? 'Used by ' + x.used_by.join(', ') : 'Not used by any job'})),
+    val, acts);
+}
+function openSecrets() {
+  $('secOut').textContent = ''; $('secName').value = $('secVal').value = '';
+  $('secTitle').textContent = machine ? 'Secrets: ' + machine : 'Secrets';
+  loadSecrets(); $('dSecrets').showModal();
+}
+$('bSecrets').onclick = openSecrets;
+$('sOpenSecrets').onclick = () => { $('dSettings').close(); openSecrets(); };
 $('secAdd').onclick = async () => {
   const n = $('secName').value.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
   if (!n || !$('secVal').value) { $('secOut').textContent = 'Enter a name and a value.'; return; }
   try { await api('/api/secrets/' + encodeURIComponent(n), 'PUT', {value: $('secVal').value}); $('secName').value = $('secVal').value = ''; $('secOut').textContent = 'Saved ' + n + '. Use it as {{secret.' + n + '}}.'; loadSecrets(); }
-  catch (e) { $('secOut').textContent = ''; showErr(e, 'sErr'); }
+  catch (e) { $('secOut').textContent = ''; showErr(e, 'secErr'); }
 };
 $('secLift').onclick = async () => {
   try { const r = await api('/api/secrets/lift', 'POST'); $('secOut').textContent = r.secrets.length ? 'Moved into ' + r.secrets.join(', ') + '.' : 'No tokens written straight into jobs.'; loadSecrets(); }
-  catch (e) { showErr(e, 'sErr'); }
+  catch (e) { showErr(e, 'secErr'); }
 };
 
 // export
@@ -1087,6 +1132,7 @@ async function loadTailnet(keepInputs) {
   try { r = await api('/api/fleet', 'GET', undefined, ''); } catch (e) { $('tnState').textContent = e.message; return; }
   const i = r.info;
   if (!keepInputs) { FS.flRole.value = i.role || ''; FS.tnAllow.value = (r.allow || []).join(', '); }
+  $('tnAllowBox').hidden = FS.flRole.value !== 'member'; // who may manage this machine over Tailscale: a member's setting
   const st = $('tnState'), ok = t => el('span', {className: 'sb s-ok', textContent: t});
   const stale = i.role === 'member' && (!i.updated || Date.now() - new Date(i.updated) > 120000);
   if (!i.role) st.replaceChildren('Not in a fleet.');
@@ -1109,6 +1155,7 @@ async function loadTailnet(keepInputs) {
   if ($('dSettings').open && i.role === 'member' && i.state !== 'ready') tnTimer = setTimeout(() => loadTailnet(true), 2500);
 }
 $('dSettings').addEventListener('close', () => clearTimeout(tnTimer));
+FS.flRole.addEventListener('change', () => { $('tnAllowBox').hidden = FS.flRole.value !== 'member'; });
 $('tnSave').onclick = async () => {
   try {
     await api('/api/fleet', 'PUT', {role: FS.flRole.value, allow: FS.tnAllow.value.split(',').map(x => x.trim()).filter(Boolean)}, '');
@@ -1158,8 +1205,10 @@ function showLogin(msg) { clearInterval(timer); $('app').hidden = true; $('topac
 let updTimer;
 function start() {
   $('login').hidden = true; $('app').hidden = false; $('topacts').hidden = false; refresh(); clearInterval(timer); timer = setInterval(refresh, 5000);
+  api('/api/fleet/hello', 'GET', undefined, '').then(h => { $('ver').textContent = h.version === 'dev' ? 'dev' : 'v' + h.version.replace(/^v/, ''); }).catch(() => {});
   loadUpdate(false); clearInterval(updTimer); updTimer = setInterval(() => loadUpdate(false), 10 * 60 * 1000);
-  if (startView === 'new') openJob(); else if (startView === 'import') openImport(); else if (startView === 'settings') openSettings();
+  if (startView === 'new') openJob(); else if (startView === 'import') openImport(); else if (startView === 'settings') openSettings(); else if (startView === 'secrets') openSecrets();
+  else if (startView && startView.startsWith('machine:')) setMachine(startView.slice(8));
 }
 $('go').onclick = () => { token = $('tok').value.trim(); localStorage.setItem('cronhop-token', token); start(); };
 $('tok').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
