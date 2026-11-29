@@ -261,6 +261,12 @@ How a machine is reached depends on whether it runs [Tailscale](https://tailscal
 
   Or paste it in Settings → Fleet → Add machine. The first controller to add the machine is the only one let in from then on. Keep the address private until it's added. To pair again (a new controller, or a leaked address), run `cronhop fleet reset` on the machine for a new one.
 - A server on Tailscale whose controller isn't: start cronhop there with `CRONHOP_FLEET_VIA=tailcat` to use tailcat anyway.
+- **Tagged devices.** A device added to Tailscale with a tag belongs to the tag, not to you, so "your own devices" can't match it. If the controller is tagged, allow its tag on each machine, and know that every device with that tag gets in too. Ways to keep that tight:
+  - Give the controller a tag of its own, used for nothing else (say `tag:cronhop`, defined in your Tailscale ACL `tagOwners`), and allow only that: `cronhop fleet allow tag:cronhop`.
+  - Or remove the controller's tag, so it's yours again, and allow your login (still needed when the machine itself is tagged): `cronhop fleet allow you@example.com`.
+  - Or pair over tailcat (`CRONHOP_FLEET_VIA=tailcat`), which lets in exactly one controller's key, whatever the tags.
+
+  `cronhop fleet allow` with no argument lists who's allowed; to take one out, edit `tailnet_allow` at the top of the config.
 
 On the controller, the menu bar's **Machines** menu lists them too, and opens the dashboard on the one you pick. `cronhop fleet` shows where a machine stands; `cronhop fleet leave` takes it out. The fleet runs in the process that schedules jobs (the menu bar app or the service). tailcat connects through Tailscale's free relays (`tailcat.dev`) to set up the tunnel, then goes direct when the network allows; your jobs and data are encrypted end to end either way.
 
