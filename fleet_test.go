@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -120,9 +122,9 @@ func TestFindControllers(t *testing.T) {
 		json.NewEncoder(w).Encode(helloInfo{Name: "boss", Role: "controller"})
 	}))
 	defer srv.Close()
-	oldPort, oldStatus, oldWho := fleetPort, tailscaleStatus, whoIs
-	defer func() { fleetPort, tailscaleStatus, whoIs = oldPort, oldStatus, oldWho }()
-	_, fleetPort, _ = net.SplitHostPort(srv.Listener.Addr().String())
+	oldPort, oldStatus, oldWho := defaultFleetPort, tailscaleStatus, whoIs
+	defer func() { defaultFleetPort, tailscaleStatus, whoIs = oldPort, oldStatus, oldWho }()
+	_, defaultFleetPort, _ = net.SplitHostPort(srv.Listener.Addr().String())
 	tailscaleStatus = func(context.Context, bool) *ipnstate.Status {
 		return &ipnstate.Status{
 			Self: &ipnstate.PeerStatus{UserID: 1, TailscaleIPs: []netip.Addr{netip.MustParseAddr("100.64.0.1")}},
@@ -167,5 +169,22 @@ func TestAllowNamePrefersCronhopTag(t *testing.T) {
 	}
 	if acl := fleetACL("tag:server"); !strings.Contains(acl, `"tag:cronhop:8786"`) || !strings.Contains(acl, `"tag:server:8786"`) {
 		t.Fatalf("acl:\n%s", acl)
+	}
+}
+
+func TestFleetPort(t *testing.T) {
+	p := writeConfig(t, "fleet_port = 9999\n")
+	t.Setenv("CRONHOP_CONFIG", p)
+	if fleetPort() != "9999" {
+		t.Fatalf("fleetPort = %s", fleetPort())
+	}
+	if !strings.Contains(fleetACL("tag:server"), "tag:server:9999") {
+		t.Fatal("the rule doesn't use the port")
+	}
+	if err := listenErr(fmt.Errorf("listen: %w", syscall.EADDRINUSE)); !strings.Contains(err.Error(), "cronhop fleet port") {
+		t.Fatalf("taken port: %v", err)
+	}
+	if _, err := loadConfig(writeConfig(t, "fleet_port = 70000\n")); err == nil {
+		t.Fatal("fleet_port 70000 accepted")
 	}
 }

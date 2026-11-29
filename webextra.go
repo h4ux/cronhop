@@ -10,6 +10,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -117,18 +118,22 @@ func extraRoutes(mux *http.ServeMux, path string, api apiFunc, readJSON func(*ht
 				machines = append(machines, m.Name)
 			}
 		}
-		return map[string]any{"info": info, "allow": g.TailnetAllow, "tailcat_machines": machines}, nil
+		return map[string]any{"info": info, "allow": g.TailnetAllow, "tailcat_machines": machines, "port": fleetPort(), "default_port": defaultFleetPort}, nil
 	}))
 	mux.Handle("PUT /api/fleet", api(func(r *http.Request) (any, error) {
 		var in struct {
 			Role  string
 			Allow []string
+			Port  int
 		}
 		if err := readJSON(r, &in); err != nil {
 			return nil, err
 		}
 		if in.Role != "" && in.Role != "controller" && in.Role != "member" {
 			return nil, errors.New("pick controller, member or off")
+		}
+		if in.Port < 0 || in.Port > 65535 {
+			return nil, errors.New("the fleet port is a number from 1 to 65535")
 		}
 		var allow []string
 		for _, a := range in.Allow {
@@ -138,10 +143,49 @@ func extraRoutes(mux *http.ServeMux, path string, api apiFunc, readJSON func(*ht
 		}
 		err := updateConfig(path, func(g *globals, jobs []*Job) ([]*Job, error) {
 			g.Fleet, g.Tailnet, g.TailnetAllow = in.Role, false, allow
+			if in.Port > 0 {
+				g.FleetPort = in.Port
+				if strconv.Itoa(in.Port) == defaultFleetPort {
+					g.FleetPort = 0
+				}
+			}
 			return jobs, nil
 		})
 		forgetPeers()
 		return map[string]bool{"ok": err == nil}, err
+	}))
+	// The Tailscale side of the fleet, for the setup steps in Settings → Fleet.
+	mux.Handle("GET /api/fleet/tailscale", api(func(r *http.Request) (any, error) {
+		memberTag := orDefault(strings.TrimSpace(r.URL.Query().Get("member_tag")), "tag:server")
+		out := map[string]any{"running": false, "controller_tag": controllerTag, "acl": fleetACL(memberTag), "member_tag": memberTag, "port": fleetPort()}
+		if st := tailscaleStatus(r.Context(), false); st != nil {
+			var tags []string
+			if st.Self.Tags != nil {
+				tags = st.Self.Tags.AsSlice()
+			}
+			out["running"], out["name"], out["tags"] = true, strings.TrimSuffix(st.Self.DNSName, "."), tags
+			out["has_tag"] = slices.Contains(tags, controllerTag)
+		}
+		return out, nil
+	}))
+	// On a member: controllers on the tailnet, or that knocked here, and whether each may manage this machine.
+	mux.Handle("GET /api/fleet/controllers", api(func(r *http.Request) (any, error) {
+		allow := readGlobals(path).TailnetAllow
+		found, err := findControllers(r.Context(), allow)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"controllers": append([]foundController{}, withKnocks(found, allow)...), "allow": append([]string{}, allow...)}, nil
+	}))
+	mux.Handle("POST /api/fleet/allow", api(func(r *http.Request) (any, error) {
+		var in struct{ Name string }
+		if err := readJSON(r, &in); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"ok": true}, setAllowed(path, in.Name, true)
+	}))
+	mux.Handle("DELETE /api/fleet/allow/{name}", api(func(r *http.Request) (any, error) {
+		return map[string]bool{"ok": true}, setAllowed(path, r.PathValue("name"), false)
 	}))
 	mux.Handle("GET /api/fleet/candidates", api(func(r *http.Request) (any, error) {
 		if readGlobals(path).fleetRole() != "controller" {

@@ -59,6 +59,7 @@ func loadConfig(path string) ([]*Job, error) {
 		HistoryMB    *int     `toml:"history_mb"`
 		StatusPage   bool     `toml:"status_page"`
 		Fleet        string   `toml:"fleet"`
+		FleetPort    int      `toml:"fleet_port"`
 		Tailnet      bool     `toml:"tailnet"`      // v0.8: now fleet = "member"
 		TailnetName  string   `toml:"tailnet_name"` // v0.8, no longer used
 		TailnetAllow []string `toml:"tailnet_allow"`
@@ -77,6 +78,9 @@ func loadConfig(path string) ([]*Job, error) {
 	}
 	if c.Fleet != "" && c.Fleet != "controller" && c.Fleet != "member" {
 		return nil, errors.New(`fleet must be "controller" or "member"`)
+	}
+	if c.FleetPort < 0 || c.FleetPort > 65535 {
+		return nil, errors.New("fleet_port must be a port number, 1 to 65535")
 	}
 	for _, j := range c.Job {
 		j.notifyOwn = j.Notify

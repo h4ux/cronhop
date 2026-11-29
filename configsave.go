@@ -109,6 +109,7 @@ type globals struct {
 
 	StatusPage   bool     `toml:"status_page,omitempty"`   // serve /status and /badge/<job>.svg without a token
 	Fleet        string   `toml:"fleet,omitempty"`         // "controller" manages the fleet; "member" is managed by it
+	FleetPort    int      `toml:"fleet_port,omitempty"`    // the fleet's port on Tailscale; default 8786, the same on every machine
 	Tailnet      bool     `toml:"tailnet,omitempty"`       // v0.8 for fleet = "member"
 	TailnetAllow []string `toml:"tailnet_allow,omitempty"` // on Tailscale: other logins or tag:name let in, besides the owner
 }

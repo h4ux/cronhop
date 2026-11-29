@@ -308,7 +308,11 @@ How a machine is reached depends on whether it runs [Tailscale](https://tailscal
 
   `cronhop fleet allow` with no argument lists who's allowed; to take one out, edit `tailnet_allow` at the top of the config.
 
-On the controller, the menu bar's **Machines** menu lists them too, and opens the dashboard on the one you pick. `cronhop fleet` shows where a machine stands; `cronhop fleet leave` takes it out. The fleet runs in the process that schedules jobs (the menu bar app or the service). tailcat connects through Tailscale's free relays (`tailcat.dev`) to set up the tunnel, then goes direct when the network allows; your jobs and data are encrypted end to end either way.
+On the controller, the menu bar's **Machines** menu lists them too, and opens the dashboard on the one you pick. **Settings → Fleet** walks through the Tailscale side too. On the controller, it checks that Tailscale is running and that the machine has `tag:cronhop`, and gives the access rule to copy, with links to the admin console. On a member, it lists the controllers it found, with an **Allow** button each, and who's allowed now, with **Remove**.
+
+The fleet uses port 8786 on Tailscale. If that's taken, pick another with `cronhop fleet port <number>` or in Settings → Fleet, and use the same port on every machine (the rule from `cronhop fleet acl` follows it).
+
+`cronhop fleet` shows where a machine stands; `cronhop fleet leave` takes it out. The fleet runs in the process that schedules jobs (the menu bar app or the service). tailcat connects through Tailscale's free relays (`tailcat.dev`) to set up the tunnel, then goes direct when the network allows; your jobs and data are encrypted end to end either way.
 
 ### Status page and badges
 

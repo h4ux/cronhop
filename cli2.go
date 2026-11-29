@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -268,6 +269,20 @@ func fleetCmd(ctx context.Context, path string, args []string) error {
 			fmt.Printf("\n  %s (%s%s)\n    %s\n", c.Name, c.OS, state, c.Command)
 		}
 		return nil
+	case "port":
+		if len(args) == 0 {
+			fmt.Println(fleetPort())
+			return nil
+		}
+		n, err := strconv.Atoi(args[0])
+		if err != nil || n < 1 || n > 65535 {
+			return errors.New("usage: cronhop fleet port <1-65535>   (use the same port on every machine in the fleet)")
+		}
+		if err := setFleetPort(path, n); err != nil {
+			return err
+		}
+		fmt.Printf("fleet port is now %d. Set the same on every machine in the fleet, and in your Tailscale rule (cronhop fleet acl).\n", n)
+		return nil
 	case "acl":
 		// The Tailscale policy for a dedicated controller tag. Members are tag:server unless told otherwise.
 		member := "tag:server"
@@ -319,7 +334,7 @@ func fleetCmd(ctx context.Context, path string, args []string) error {
 		fmt.Println("new address made; the old one and its controller no longer get in. See it with: cronhop fleet")
 		return nil
 	}
-	return errors.New("usage: cronhop fleet [status | join [--yes] | controller | scan | acl [member-tag] | add <address> [name] | rm <name> | allow [<login or tag:name>] | leave | reset]")
+	return errors.New("usage: cronhop fleet [status | join [--yes] | controller | scan | port [number] | acl [member-tag] | add <address> [name] | rm <name> | allow [<login or tag:name>] | leave | reset]")
 }
 
 // offerControllers looks for controllers on the tailnet and offers to let in each one that can't connect yet.
@@ -330,14 +345,7 @@ func offerControllers(ctx context.Context, path string, yes bool) error {
 	if err != nil {
 		return err
 	}
-	// Controllers that knocked here and were turned away: found even when this machine can't reach them.
-	addKnocks := func() {
-		for _, k := range recentKnocks() {
-			if !slices.ContainsFunc(found, func(f foundController) bool { return f.Name == k.Name }) {
-				found = append(found, foundController{Name: k.Name, Allow: k.Allow, Allowed: slices.Contains(allow, k.Allow)})
-			}
-		}
-	}
+	addKnocks := func() { found = withKnocks(found, allow) }
 	addKnocks()
 	if len(found) == 0 {
 		fmt.Println("none answered yet; waiting up to a minute for your controller to look in...")
@@ -353,7 +361,7 @@ func offerControllers(ctx context.Context, path string, yes bool) error {
 	if len(found) == 0 {
 		fmt.Println("none found. Check that:\n" +
 			"  - one machine is the controller (`cronhop fleet controller` on the one whose dashboard you use), running cronhop 0.11 or newer;\n" +
-			"  - your Tailscale access rules let this machine reach it on port " + fleetPort + ".\n" +
+			"  - your Tailscale access rules let this machine reach it on port " + fleetPort() + ".\n" +
 			"Then run `cronhop fleet join` again. Or skip the search: the controller lists this machine under Settings → Fleet\n" +
 			"with the exact `cronhop fleet allow ...` to run here. For a Tailscale rule and a controller tag, see: cronhop fleet acl")
 		return nil
@@ -383,13 +391,7 @@ func offerControllers(ctx context.Context, path string, yes bool) error {
 			fmt.Printf("skipped. Later: cronhop fleet allow %s\n", c.Allow)
 			continue
 		}
-		err := updateConfig(path, func(g *globals, jobs []*Job) ([]*Job, error) {
-			if !slices.Contains(g.TailnetAllow, c.Allow) {
-				g.TailnetAllow = append(g.TailnetAllow, c.Allow)
-			}
-			return jobs, nil
-		})
-		if err != nil {
+		if err := setAllowed(path, c.Allow, true); err != nil {
 			return err
 		}
 		fmt.Printf("allowed %s. This machine shows up on %s within a minute.\n", c.Allow, c.Name)

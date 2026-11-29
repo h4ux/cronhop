@@ -16,8 +16,10 @@ import (
 	"runtime"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/tailscale/tailcat"
@@ -34,7 +36,24 @@ import (
 // (Tailscale's encrypted data plane without an account or control server): the member serves a private address,
 // you paste it into the controller once, and from then on only that controller is let in.
 
-var fleetPort = "8786" // members on Tailscale serve the API here, on their Tailscale addresses only (a var for tests)
+// defaultFleetPort is where machines on Tailscale serve the fleet API (members) or answer "who are you"
+// (controllers), on their Tailscale addresses only. fleet_port changes it; every machine in a fleet uses the same.
+var defaultFleetPort = "8786"
+
+func fleetPort() string {
+	if p := readGlobals(configPath()).FleetPort; p > 0 {
+		return strconv.Itoa(p)
+	}
+	return defaultFleetPort
+}
+
+// listenErr explains a port that's already taken.
+func listenErr(err error) error {
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return fmt.Errorf("port %s is already in use on this machine; pick another for the whole fleet with `cronhop fleet port <number>` (or Settings → Fleet)", fleetPort())
+	}
+	return err
+}
 
 type fleetInfo struct {
 	Role    string    `json:"role"`              // "", controller, member
@@ -197,7 +216,7 @@ func fleetStep(ctx context.Context, role string, handler http.Handler, token str
 		}
 		i.Via = "tailscale"
 		// Answer "who are you" on Tailscale, so `cronhop fleet join` on a new machine can find this controller.
-		ips := fmt.Sprint(st.Self.TailscaleIPs)
+		ips := fmt.Sprint(st.Self.TailscaleIPs) + ":" + fleetPort()
 		fl.Lock()
 		same := fl.via == "controller" && fl.ips == ips
 		fl.Unlock()
@@ -207,11 +226,13 @@ func fleetStep(ctx context.Context, role string, handler http.Handler, token str
 				fl.Lock()
 				fl.via, fl.ips, fl.stop = "controller", ips, stop
 				fl.Unlock()
+			} else {
+				i.Error = "new machines can't find this controller: " + err.Error()
 			}
 		}
 	case "member":
 		if st != nil {
-			ips := fmt.Sprint(st.Self.TailscaleIPs)
+			ips := fmt.Sprint(st.Self.TailscaleIPs) + ":" + fleetPort()
 			fl.Lock()
 			same := fl.via == "tailscale" && fl.ips == ips
 			fl.Unlock()
@@ -296,7 +317,7 @@ func serveControllerHello(st *ipnstate.Status) (func(), error) {
 	n := 0
 	var errs []error
 	for _, ip := range st.Self.TailscaleIPs {
-		ln, err := net.Listen("tcp", net.JoinHostPort(ip.String(), fleetPort))
+		ln, err := net.Listen("tcp", net.JoinHostPort(ip.String(), fleetPort()))
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -305,7 +326,7 @@ func serveControllerHello(st *ipnstate.Status) (func(), error) {
 		go hs.Serve(ln)
 	}
 	if n == 0 {
-		return nil, errors.Join(errs...)
+		return nil, listenErr(errors.Join(errs...))
 	}
 	return func() { hs.Close() }, nil
 }
@@ -315,7 +336,7 @@ func serveTailscaleMember(st *ipnstate.Status, handler http.Handler, token strin
 	var errs []error
 	n := 0
 	for _, ip := range st.Self.TailscaleIPs {
-		ln, err := net.Listen("tcp", net.JoinHostPort(ip.String(), fleetPort))
+		ln, err := net.Listen("tcp", net.JoinHostPort(ip.String(), fleetPort()))
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -324,7 +345,7 @@ func serveTailscaleMember(st *ipnstate.Status, handler http.Handler, token strin
 		go hs.Serve(ln)
 	}
 	if n == 0 {
-		return nil, errors.Join(errs...)
+		return nil, listenErr(errors.Join(errs...))
 	}
 	return func() { hs.Close() }, nil
 }
@@ -599,9 +620,9 @@ func fleetACL(memberTag string) string {
 },
 "acls": [
   // the cronhop controller manages the members
-  {"action": "accept", "src": ["` + controllerTag + `"], "dst": ["` + memberTag + `:` + fleetPort + `"]},
+  {"action": "accept", "src": ["` + controllerTag + `"], "dst": ["` + memberTag + `:` + fleetPort() + `"]},
   // members find the controller
-  {"action": "accept", "src": ["` + memberTag + `"], "dst": ["` + controllerTag + `:` + fleetPort + `"]},
+  {"action": "accept", "src": ["` + memberTag + `"], "dst": ["` + controllerTag + `:` + fleetPort() + `"]},
 ],
 // Then give the controller machine the tag (Machines → … → Edit ACL tags → add ` + controllerTag + `),
 // and on each member run: cronhop fleet allow ` + controllerTag
@@ -613,9 +634,9 @@ func fleetHello() helloInfo {
 
 // foundController is a controller on the tailnet, as seen from this machine.
 type foundController struct {
-	Name    string // its Tailscale name
-	Allow   string // what to put in tailnet_allow to let it in
-	Allowed bool   // it can already manage this machine
+	Name    string `json:"name"`    // its Tailscale name
+	Allow   string `json:"allow"`   // what to put in tailnet_allow to let it in
+	Allowed bool   `json:"allowed"` // it can already manage this machine
 }
 
 // findControllers asks the online devices on this tailnet whether they're a cronhop controller.
@@ -644,7 +665,7 @@ func findControllers(ctx context.Context, allow []string) ([]foundController, er
 		go func() {
 			defer wg.Done()
 			var h helloInfo
-			if fleetCall(ctx, hc, "GET", "http://"+net.JoinHostPort(ip, fleetPort)+"/api/fleet/hello", &h) != nil || h.Role != "controller" {
+			if fleetCall(ctx, hc, "GET", "http://"+net.JoinHostPort(ip, fleetPort())+"/api/fleet/hello", &h) != nil || h.Role != "controller" {
 				return
 			}
 			who, err := whoIs(ctx, ip)
@@ -740,7 +761,7 @@ func fleetPeers(ctx context.Context) ([]peerInfo, error) {
 				continue
 			}
 			ip := p.TailscaleIPs[0].String()
-			base := "http://" + net.JoinHostPort(ip, fleetPort)
+			base := "http://" + net.JoinHostPort(ip, fleetPort())
 			dns := strings.TrimSuffix(p.DNSName, ".")
 			pi := peerInfo{Name: strings.Split(dns, ".")[0], Via: "tailscale", Where: dns, OS: p.OS, Online: p.Online, Seen: p.LastSeen, base: base, hc: direct}
 			pr, known := peerCache.probe[ip]
@@ -1006,4 +1027,40 @@ func recentKnocks() []knock {
 	ks = slices.DeleteFunc(ks, func(k knock) bool { return time.Since(k.At) > 24*time.Hour })
 	slices.Reverse(ks)
 	return ks
+}
+
+// withKnocks adds controllers that knocked here and were turned away: found even when this machine can't reach them.
+func withKnocks(found []foundController, allow []string) []foundController {
+	for _, k := range recentKnocks() {
+		if !slices.ContainsFunc(found, func(f foundController) bool { return f.Name == k.Name }) {
+			found = append(found, foundController{Name: k.Name, Allow: k.Allow, Allowed: slices.Contains(allow, k.Allow)})
+		}
+	}
+	return found
+}
+
+// setAllowed adds or removes a login or tag:name in tailnet_allow.
+func setAllowed(path, name string, on bool) error {
+	name = strings.TrimSpace(name)
+	if name == "" || strings.ContainsAny(name, " \t\n\"") {
+		return errors.New("allow a Tailscale login (you@example.com) or a tag (tag:name)")
+	}
+	return updateConfig(path, func(g *globals, jobs []*Job) ([]*Job, error) {
+		g.TailnetAllow = slices.DeleteFunc(g.TailnetAllow, func(a string) bool { return a == name })
+		if on {
+			g.TailnetAllow = append(g.TailnetAllow, name)
+		}
+		return jobs, nil
+	})
+}
+
+// setFleetPort saves fleet_port (8786 is the default, so it isn't written).
+func setFleetPort(path string, n int) error {
+	return updateConfig(path, func(g *globals, jobs []*Job) ([]*Job, error) {
+		g.FleetPort = n
+		if strconv.Itoa(n) == defaultFleetPort {
+			g.FleetPort = 0
+		}
+		return jobs, nil
+	})
 }

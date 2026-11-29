@@ -155,6 +155,11 @@ button.add:hover{text-decoration:underline}
 @media (max-width:560px){.row{grid-template-columns:minmax(0,1fr)}.row[style]{grid-template-columns:90px minmax(0,1fr)!important}
   .seg label{font-size:12px;padding:7px 3px}.db{padding:14px}.srow.sec-row{grid-template-columns:minmax(0,1fr) auto}.srow.sec-row .sval{grid-column:1/-1;grid-row:2}
   .hdr:has(.x){grid-template-columns:minmax(0,1fr) 36px;grid-auto-flow:dense}.hdr:has(.x) input:nth-child(2){grid-column:1/-1}}
+.tsbox{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px;background:var(--bg)}
+.tsbox h3{margin:0;font-size:13px}.tsbox pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:11.5px;max-height:none}
+.chk2{display:flex;gap:8px;align-items:baseline;font-size:13px}.chk2 .ic{flex:none;width:18px;text-align:center;font-weight:600}.chk2 .ic.done{color:var(--ok)}.chk2 .ic.todo{color:var(--mut)}
+.pill{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px;font-size:12px;background:var(--card)}
+.pill button{border:0;padding:0 6px;background:none;color:var(--mut)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font:12px ui-monospace,Menlo,monospace}.kv span:nth-child(odd){color:var(--mut)}
 </style>
 </head>
@@ -378,8 +383,11 @@ button.add:hover{text-decoration:underline}
     <fieldset class="sec" id="tnBox"><legend>Fleet: all your machines in one dashboard</legend>
       <p class="hint" style="margin:0">Pick one cronhop as the <strong>controller</strong>: its dashboard shows and manages the jobs of every machine that <strong>joins</strong>, with no ports opened. A machine running <a href="https://tailscale.com" target="_blank" rel="noopener">Tailscale</a> is reached over your tailnet and shows up by itself. Any other machine is reached over <a href="https://github.com/tailscale/tailcat" target="_blank" rel="noopener">tailcat</a> (Tailscale's encrypted tunnels, no account needed): it gets a private address that you add here once, and from then on only this controller gets in.</p>
       <div class="row"><label class="f">This machine <select name="flRole"><option value="">not in a fleet</option><option value="controller">controller: manages the others</option><option value="member">member: managed by the controller</option></select></label>
+        <label class="f">Fleet port <input name="flPort" inputmode="numeric" autocomplete="off"><small>On Tailscale. Default 8786; use the same port on every machine in the fleet.</small></label>
         <label class="f" id="tnAllowBox">Also allow (Tailscale) <input name="tnAllow" placeholder="friend@example.com, tag:servers" autocomplete="off"><small>Other Tailscale logins or tags, besides you (comma-separated).</small></label></div>
       <p class="hint" id="tnState" style="margin:0" aria-live="polite"></p>
+      <div id="tsSetup" class="tsbox" hidden></div>
+      <div id="tsCtl" class="tsbox" hidden></div>
       <div id="flAdd" hidden class="stack">
         <div id="flSuggest" class="stack" style="gap:6px"></div>
         <div id="flList" class="rows"></div>
@@ -1174,7 +1182,7 @@ async function loadTailnet(keepInputs) {
   let r;
   try { r = await api('/api/fleet', 'GET', undefined, ''); } catch (e) { $('tnState').textContent = e.message; return; }
   const i = r.info;
-  if (!keepInputs) { FS.flRole.value = i.role || ''; FS.tnAllow.value = (r.allow || []).join(', '); }
+  if (!keepInputs) { FS.flRole.value = i.role || ''; FS.tnAllow.value = (r.allow || []).join(', '); FS.flPort.value = r.port; FS.flPort.placeholder = r.default_port; }
   $('tnAllowBox').hidden = FS.flRole.value !== 'member'; // who may manage this machine over Tailscale: a member's setting
   const st = $('tnState'), ok = t => el('span', {className: 'sb s-ok', textContent: t});
   const stale = i.role === 'member' && (!i.updated || Date.now() - new Date(i.updated) > 120000);
@@ -1191,6 +1199,9 @@ async function loadTailnet(keepInputs) {
   $('flReset').hidden = !(i.role === 'member' && i.via === 'tailcat');
   $('flAdd').hidden = i.role !== 'controller';
   if (i.role === 'controller' && !keepInputs) loadSuggestions();
+  $('tsSetup').hidden = i.role !== 'controller'; $('tsCtl').hidden = !(i.role === 'member' && i.via === 'tailscale');
+  if (!keepInputs && i.role === 'controller') loadTsSetup();
+  if (!keepInputs && i.role === 'member' && i.via === 'tailscale') loadTsControllers();
   $('flList').replaceChildren(...(r.tailcat_machines || []).map(n => el('div', {style: 'display:flex;gap:8px;align-items:center'}, el('span', {textContent: n + ' (tailcat)'}), el('span', {className: 'sp'}),
     el('button', {type: 'button', className: 'danger', textContent: 'Remove', style: 'width:auto', onclick: async () => {
       if (!confirm('Remove ' + n + ' from the fleet? To add it again, run cronhop fleet reset on it for a new address.')) return;
@@ -1199,6 +1210,48 @@ async function loadTailnet(keepInputs) {
   if ($('dSettings').open && i.role === 'member' && i.state !== 'ready') tnTimer = setTimeout(() => loadTailnet(true), 2500);
 }
 $('dSettings').addEventListener('close', () => clearTimeout(tnTimer));
+const tsLink = (path, text) => el('a', {href: 'https://login.tailscale.com/admin/' + path, target: '_blank', rel: 'noopener', textContent: text});
+const copyBtn = (text, label = 'Copy') => el('button', {type: 'button', textContent: label, onclick: e => { navigator.clipboard.writeText(text()); e.target.textContent = 'Copied'; setTimeout(() => e.target.textContent = label, 1500); }});
+const check = (ok, ...body) => el('div', {className: 'chk2'}, el('span', {className: 'ic ' + (ok ? 'done' : 'todo'), textContent: ok ? '✓' : '○'}), el('div', {}, ...body.flat()));
+// Controller: what Tailscale needs, with live checks, the rule to paste and links to the admin console.
+async function loadTsSetup(memberTag) {
+  const box = $('tsSetup');
+  let t;
+  try { t = await api('/api/fleet/tailscale' + (memberTag ? '?member_tag=' + encodeURIComponent(memberTag) : ''), 'GET', undefined, ''); } catch (e) { box.replaceChildren(el('span', {className: 'hint', textContent: e.message})); return; }
+  if (!t.running) { box.replaceChildren(el('h3', {textContent: 'Tailscale setup'}), check(false, 'Tailscale isn\'t running on this machine. Without it, add machines by their tailcat address below.')); return; }
+  const tagIn = el('input', {value: t.member_tag, style: 'width:140px;height:30px', 'aria-label': 'Your servers\' Tailscale tag'});
+  tagIn.onchange = () => loadTsSetup(tagIn.value.trim() || 'tag:server');
+  box.replaceChildren(el('h3', {textContent: 'Tailscale setup'}),
+    check(true, 'Tailscale is running here as ', el('code', {textContent: t.name}), '.'),
+    check(t.has_tag, t.has_tag ? ['This machine has ', el('code', {textContent: t.controller_tag}), '. Servers allow just that tag.']
+      : ['Give this machine its own tag, ', el('code', {textContent: t.controller_tag}), ', so servers can allow only it: ', tsLink('machines', 'open Machines'), ', pick this machine → Edit ACL tags. Add the rule below first, so the tag exists.']),
+    check(false, 'Add this rule in ', tsLink('acls/file', 'Access controls'), ': it creates the tag and opens only port ' + t.port + ' between this controller and your servers, both ways. Servers are tagged ', tagIn, ' ', copyBtn(() => t.acl, 'Copy rule'),
+      el('pre', {textContent: t.acl})),
+    check(false, 'On each server: install cronhop with ', el('code', {textContent: 'install.sh | sh -s -- --join'}), ' and let this machine in when it asks, or press Allow in its Settings → Fleet.'));
+}
+// Member: controllers found on the tailnet or that knocked here, and who may manage this machine.
+async function loadTsControllers() {
+  const box = $('tsCtl');
+  box.replaceChildren(el('h3', {textContent: 'Controllers'}), el('span', {className: 'hint', textContent: 'Looking on your tailnet…'}));
+  let r;
+  try { r = await api('/api/fleet/controllers', 'GET', undefined, ''); } catch (e) { box.replaceChildren(el('h3', {textContent: 'Controllers'}), el('span', {className: 'hint', textContent: e.message})); return; }
+  r.controllers ||= []; r.allow ||= [];
+  const allow = async (name, on) => {
+    try { on ? await api('/api/fleet/allow', 'POST', {name}, '') : await api('/api/fleet/allow/' + encodeURIComponent(name), 'DELETE', undefined, ''); loadTsControllers(); }
+    catch (e) { showErr(e, 'sErr'); }
+  };
+  const addIn = el('input', {placeholder: 'tag:cronhop or you@example.com', style: 'flex:1;height:30px', 'aria-label': 'Login or tag to allow'});
+  box.replaceChildren(el('h3', {textContent: 'Controllers'}),
+    ...(r.controllers.length ? r.controllers.map(c => el('div', {style: 'display:flex;gap:8px;align-items:center'},
+      el('strong', {textContent: c.name}), el('code', {textContent: c.allow, className: 'hint'}), el('span', {className: 'sp'}),
+      c.allowed ? el('span', {className: 'sb s-ok', textContent: 'allowed'}) : el('button', {type: 'button', className: 'pri', textContent: 'Allow', onclick: () => allow(c.allow, true)})))
+      : [el('span', {className: 'hint', textContent: 'None found yet. A controller looks in on every machine about once a minute; this list picks it up then.'})]),
+    el('div', {}, el('button', {type: 'button', textContent: 'Look again', onclick: loadTsControllers})),
+    el('span', {className: 'lbl', textContent: 'Allowed to manage this machine'}),
+    el('div', {className: 'chips'}, ...(r.allow.length ? r.allow.map(a => el('span', {className: 'pill'}, a, el('button', {type: 'button', textContent: '×', title: 'Remove', 'aria-label': 'Remove ' + a, onclick: () => { if (confirm('Stop ' + a + ' from managing this machine?')) allow(a, false); }})))
+      : [el('span', {className: 'hint', textContent: 'Only this machine\'s Tailscale owner.'})])),
+    el('div', {style: 'display:flex;gap:6px'}, addIn, el('button', {type: 'button', textContent: 'Allow', onclick: () => addIn.value.trim() && allow(addIn.value.trim(), true)})));
+}
 // Devices on the tailnet that could join, with the command that adds each one, and machines that turn us away.
 async function loadSuggestions() {
   const box = $('flSuggest');
@@ -1218,7 +1271,9 @@ async function loadSuggestions() {
 FS.flRole.addEventListener('change', () => { $('tnAllowBox').hidden = FS.flRole.value !== 'member'; });
 $('tnSave').onclick = async () => {
   try {
-    await api('/api/fleet', 'PUT', {role: FS.flRole.value, allow: FS.tnAllow.value.split(',').map(x => x.trim()).filter(Boolean)}, '');
+    const port = parseInt(FS.flPort.value, 10) || 0;
+    if (FS.flPort.value.trim() && !(port >= 1 && port <= 65535)) throw new Error('The fleet port is a number from 1 to 65535.');
+    await api('/api/fleet', 'PUT', {role: FS.flRole.value, allow: FS.tnAllow.value.split(',').map(x => x.trim()).filter(Boolean), port}, '');
     $('tnState').textContent = 'Applying…'; setTimeout(() => { loadFleet(); loadTailnet(); }, 1500);
   } catch (e) { showErr(e, 'sErr'); }
 };
@@ -1277,7 +1332,7 @@ $('tok').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
 $('back').onclick = closeDetail;
 $('dmore').onclick = loadMore;
 // Opened from one of your Tailscale devices (http://machine:8786/): Tailscale identity signs you in, no token needed.
-const viaTailnet = location.port === '8786';
+const viaTailnet = !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname); // the token page shows if the API refuses
 if (token || viaTailnet) { if (token) localStorage.setItem('cronhop-token', token); start(); } else showLogin();
 </script>
 </body>
