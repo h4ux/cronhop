@@ -613,16 +613,16 @@ type helloInfo struct {
 
 // fleetACL is the Tailscale policy we suggest: a tag for the controller, and port 8786 open between it and the
 // members, both ways (the controller manages members; members find the controller).
-func fleetACL(memberTag string) string {
+func fleetACL(memberTag, port string) string {
 	return `// In the Tailscale admin console: Access controls. Merge these into your policy file.
 "tagOwners": {
   "` + controllerTag + `": ["autogroup:admin"],
 },
 "acls": [
   // the cronhop controller manages the members
-  {"action": "accept", "src": ["` + controllerTag + `"], "dst": ["` + memberTag + `:` + fleetPort() + `"]},
+  {"action": "accept", "src": ["` + controllerTag + `"], "dst": ["` + memberTag + `:` + port + `"]},
   // members find the controller
-  {"action": "accept", "src": ["` + memberTag + `"], "dst": ["` + controllerTag + `:` + fleetPort() + `"]},
+  {"action": "accept", "src": ["` + memberTag + `"], "dst": ["` + controllerTag + `:` + port + `"]},
 ],
 // Then give the controller machine the tag (Machines → … → Edit ACL tags → add ` + controllerTag + `),
 // and on each member run: cronhop fleet allow ` + controllerTag
@@ -1063,4 +1063,37 @@ func setFleetPort(path string, n int) error {
 		}
 		return jobs, nil
 	})
+}
+
+// portFree reports whether this machine could serve the fleet on port: on its Tailscale addresses when Tailscale
+// runs, else on all addresses. The port cronhop's fleet already uses here counts as free.
+func portFree(ctx context.Context, port string) error {
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 {
+		return errors.New("a port is a number from 1 to 65535")
+	}
+	fl.Lock()
+	serving := fl.stop != nil && strings.HasSuffix(fl.ips, ":"+port)
+	fl.Unlock()
+	if serving {
+		return nil
+	}
+	hosts := []string{""}
+	if st := tailscaleStatus(ctx, false); st != nil {
+		hosts = hosts[:0]
+		for _, ip := range st.Self.TailscaleIPs {
+			hosts = append(hosts, ip.String())
+		}
+	}
+	for _, h := range hosts {
+		ln, err := net.Listen("tcp", net.JoinHostPort(h, port))
+		if err != nil {
+			if errors.Is(err, syscall.EADDRINUSE) {
+				return fmt.Errorf("port %s is already used by another program on this machine", port)
+			}
+			return err
+		}
+		ln.Close()
+	}
+	return nil
 }

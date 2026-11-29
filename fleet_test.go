@@ -167,7 +167,10 @@ func TestAllowNamePrefersCronhopTag(t *testing.T) {
 	if got := allowName(who); got != "tag:cronhop" {
 		t.Fatalf("allowName = %s", got)
 	}
-	if acl := fleetACL("tag:server"); !strings.Contains(acl, `"tag:cronhop:8786"`) || !strings.Contains(acl, `"tag:server:8786"`) {
+	if acl := fleetACL("tag:server", "8800"); !strings.Contains(acl, "tag:server:8800") || !strings.Contains(acl, "tag:cronhop:8800") {
+		t.Fatalf("the rule ignores the port it's given:\n%s", acl)
+	}
+	if acl := fleetACL("tag:server", "8786"); !strings.Contains(acl, `"tag:cronhop:8786"`) || !strings.Contains(acl, `"tag:server:8786"`) {
 		t.Fatalf("acl:\n%s", acl)
 	}
 }
@@ -178,7 +181,7 @@ func TestFleetPort(t *testing.T) {
 	if fleetPort() != "9999" {
 		t.Fatalf("fleetPort = %s", fleetPort())
 	}
-	if !strings.Contains(fleetACL("tag:server"), "tag:server:9999") {
+	if !strings.Contains(fleetACL("tag:server", fleetPort()), "tag:server:9999") {
 		t.Fatal("the rule doesn't use the port")
 	}
 	if err := listenErr(fmt.Errorf("listen: %w", syscall.EADDRINUSE)); !strings.Contains(err.Error(), "cronhop fleet port") {
@@ -186,5 +189,23 @@ func TestFleetPort(t *testing.T) {
 	}
 	if _, err := loadConfig(writeConfig(t, "fleet_port = 70000\n")); err == nil {
 		t.Fatal("fleet_port 70000 accepted")
+	}
+}
+
+func TestPortFree(t *testing.T) {
+	old := tailscaleStatus
+	tailscaleStatus = func(context.Context, bool) *ipnstate.Status { return nil }
+	defer func() { tailscaleStatus = old }()
+	ln, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	_, taken, _ := net.SplitHostPort(ln.Addr().String())
+	if err := portFree(context.Background(), taken); err == nil || !strings.Contains(err.Error(), "already used") {
+		t.Fatalf("taken port: %v", err)
+	}
+	if err := portFree(context.Background(), "0"); err == nil {
+		t.Fatal("port 0 accepted")
 	}
 }

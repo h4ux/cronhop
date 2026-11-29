@@ -135,6 +135,11 @@ func extraRoutes(mux *http.ServeMux, path string, api apiFunc, readJSON func(*ht
 		if in.Port < 0 || in.Port > 65535 {
 			return nil, errors.New("the fleet port is a number from 1 to 65535")
 		}
+		if in.Port > 0 && strconv.Itoa(in.Port) != fleetPort() {
+			if err := portFree(r.Context(), strconv.Itoa(in.Port)); err != nil {
+				return nil, err
+			}
+		}
 		var allow []string
 		for _, a := range in.Allow {
 			if a = strings.TrimSpace(a); a != "" {
@@ -157,7 +162,13 @@ func extraRoutes(mux *http.ServeMux, path string, api apiFunc, readJSON func(*ht
 	// The Tailscale side of the fleet, for the setup steps in Settings → Fleet.
 	mux.Handle("GET /api/fleet/tailscale", api(func(r *http.Request) (any, error) {
 		memberTag := orDefault(strings.TrimSpace(r.URL.Query().Get("member_tag")), "tag:server")
-		out := map[string]any{"running": false, "controller_tag": controllerTag, "acl": fleetACL(memberTag), "member_tag": memberTag, "port": fleetPort()}
+		port := fleetPort()
+		if p := r.URL.Query().Get("port"); p != "" { // preview a port before it's saved
+			if n, err := strconv.Atoi(p); err == nil && n >= 1 && n <= 65535 {
+				port = p
+			}
+		}
+		out := map[string]any{"running": false, "controller_tag": controllerTag, "acl": fleetACL(memberTag, port), "member_tag": memberTag, "port": port}
 		if st := tailscaleStatus(r.Context(), false); st != nil {
 			var tags []string
 			if st.Self.Tags != nil {
@@ -167,6 +178,14 @@ func extraRoutes(mux *http.ServeMux, path string, api apiFunc, readJSON func(*ht
 			out["has_tag"] = slices.Contains(tags, controllerTag)
 		}
 		return out, nil
+	}))
+	// Whether this machine could serve the fleet on a port (it's free, or the fleet already uses it here).
+	mux.Handle("GET /api/fleet/port", api(func(r *http.Request) (any, error) {
+		p := r.URL.Query().Get("port")
+		if err := portFree(r.Context(), p); err != nil {
+			return map[string]any{"free": false, "why": err.Error()}, nil
+		}
+		return map[string]any{"free": true}, nil
 	}))
 	// On a member: controllers on the tailnet, or that knocked here, and whether each may manage this machine.
 	mux.Handle("GET /api/fleet/controllers", api(func(r *http.Request) (any, error) {

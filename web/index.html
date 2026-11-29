@@ -383,7 +383,7 @@ button.add:hover{text-decoration:underline}
     <fieldset class="sec" id="tnBox"><legend>Fleet: all your machines in one dashboard</legend>
       <p class="hint" style="margin:0">Pick one cronhop as the <strong>controller</strong>: its dashboard shows and manages the jobs of every machine that <strong>joins</strong>, with no ports opened. A machine running <a href="https://tailscale.com" target="_blank" rel="noopener">Tailscale</a> is reached over your tailnet and shows up by itself. Any other machine is reached over <a href="https://github.com/tailscale/tailcat" target="_blank" rel="noopener">tailcat</a> (Tailscale's encrypted tunnels, no account needed): it gets a private address that you add here once, and from then on only this controller gets in.</p>
       <div class="row"><label class="f">This machine <select name="flRole"><option value="">not in a fleet</option><option value="controller">controller: manages the others</option><option value="member">member: managed by the controller</option></select></label>
-        <label class="f">Fleet port <input name="flPort" inputmode="numeric" autocomplete="off"><small>On Tailscale. Default 8786; use the same port on every machine in the fleet.</small></label>
+        <label class="f">Fleet port <input name="flPort" inputmode="numeric" autocomplete="off"><small id="flPortMsg" aria-live="polite">On Tailscale. Default 8786; use the same port on every machine in the fleet.</small></label>
         <label class="f" id="tnAllowBox">Also allow (Tailscale) <input name="tnAllow" placeholder="friend@example.com, tag:servers" autocomplete="off"><small>Other Tailscale logins or tags, besides you (comma-separated).</small></label></div>
       <p class="hint" id="tnState" style="margin:0" aria-live="polite"></p>
       <div id="tsSetup" class="tsbox" hidden></div>
@@ -1097,7 +1097,7 @@ $('sTest').onclick = async () => {
 };
 fs.onsubmit = async e => {
   e.preventDefault();
-  try { await saveSettings(); $('dSettings').close(); } catch (e) { showErr(e, 'sErr'); }
+  try { await saveSettings(); if (!machine) await saveFleet(); $('dSettings').close(); loadFleet(); } catch (e) { showErr(e, 'sErr'); }
 };
 
 function showStatusLinks() {
@@ -1214,10 +1214,12 @@ const tsLink = (path, text) => el('a', {href: 'https://login.tailscale.com/admin
 const copyBtn = (text, label = 'Copy') => el('button', {type: 'button', textContent: label, onclick: e => { navigator.clipboard.writeText(text()); e.target.textContent = 'Copied'; setTimeout(() => e.target.textContent = label, 1500); }});
 const check = (ok, ...body) => el('div', {className: 'chk2'}, el('span', {className: 'ic ' + (ok ? 'done' : 'todo'), textContent: ok ? '✓' : '○'}), el('div', {}, ...body.flat()));
 // Controller: what Tailscale needs, with live checks, the rule to paste and links to the admin console.
-async function loadTsSetup(memberTag) {
+async function loadTsSetup(memberTag, port) {
   const box = $('tsSetup');
+  memberTag = memberTag || box.dataset.tag || ''; port = port || FS.flPort.value.trim();
+  box.dataset.tag = memberTag;
   let t;
-  try { t = await api('/api/fleet/tailscale' + (memberTag ? '?member_tag=' + encodeURIComponent(memberTag) : ''), 'GET', undefined, ''); } catch (e) { box.replaceChildren(el('span', {className: 'hint', textContent: e.message})); return; }
+  try { t = await api('/api/fleet/tailscale?member_tag=' + encodeURIComponent(memberTag) + '&port=' + encodeURIComponent(port), 'GET', undefined, ''); } catch (e) { box.replaceChildren(el('span', {className: 'hint', textContent: e.message})); return; }
   if (!t.running) { box.replaceChildren(el('h3', {textContent: 'Tailscale setup'}), check(false, 'Tailscale isn\'t running on this machine. Without it, add machines by their tailcat address below.')); return; }
   const tagIn = el('input', {value: t.member_tag, style: 'width:140px;height:30px', 'aria-label': 'Your servers\' Tailscale tag'});
   tagIn.onchange = () => loadTsSetup(tagIn.value.trim() || 'tag:server');
@@ -1269,14 +1271,31 @@ async function loadSuggestions() {
     ...cands.map(c => row(c.name, c.os + (c.online ? '' : ', offline') + ': run this on it to install cronhop and join', c.command)));
 }
 FS.flRole.addEventListener('change', () => { $('tnAllowBox').hidden = FS.flRole.value !== 'member'; });
+// saveFleet saves this machine's fleet settings (Apply, and the dialog's Save).
+async function saveFleet() {
+  const port = parseInt(FS.flPort.value, 10) || 0;
+  if (FS.flPort.value.trim() && !(port >= 1 && port <= 65535)) throw new Error('The fleet port is a number from 1 to 65535.');
+  await api('/api/fleet', 'PUT', {role: FS.flRole.value, allow: FS.tnAllow.value.split(',').map(x => x.trim()).filter(Boolean), port}, '');
+}
 $('tnSave').onclick = async () => {
-  try {
-    const port = parseInt(FS.flPort.value, 10) || 0;
-    if (FS.flPort.value.trim() && !(port >= 1 && port <= 65535)) throw new Error('The fleet port is a number from 1 to 65535.');
-    await api('/api/fleet', 'PUT', {role: FS.flRole.value, allow: FS.tnAllow.value.split(',').map(x => x.trim()).filter(Boolean), port}, '');
-    $('tnState').textContent = 'Applying…'; setTimeout(() => { loadFleet(); loadTailnet(); }, 1500);
-  } catch (e) { showErr(e, 'sErr'); }
+  try { await saveFleet(); $('tnState').textContent = 'Applying…'; setTimeout(() => { loadFleet(); loadTailnet(); }, 1500); }
+  catch (e) { showErr(e, 'sErr'); }
 };
+// As the port is typed: is it free here, and the Tailscale rule with it, before anything is saved.
+let portTimer;
+FS.flPort.addEventListener('input', () => {
+  clearTimeout(portTimer);
+  portTimer = setTimeout(async () => {
+    const v = FS.flPort.value.trim() || FS.flPort.placeholder, msg = $('flPortMsg');
+    if (!/^\d+$/.test(v)) { msg.textContent = 'A port is a number from 1 to 65535.'; msg.style.color = 'var(--bad)'; return; }
+    try {
+      const r = await api('/api/fleet/port?port=' + v, 'GET', undefined, '');
+      msg.textContent = r.free ? '✓ Port ' + v + ' is free here. Use the same port on every machine in the fleet.' : r.why;
+      msg.style.color = r.free ? 'var(--ok)' : 'var(--bad)';
+    } catch (e) { msg.textContent = e.message; }
+    if (FS.flRole.value === 'controller') loadTsSetup(undefined, v);
+  }, 350);
+});
 $('flAddBtn').onclick = async () => {
   const b = $('flAddBtn'); b.disabled = true; $('tnState').textContent = 'Pairing… (up to 45 seconds)';
   try {

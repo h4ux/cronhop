@@ -278,6 +278,9 @@ func fleetCmd(ctx context.Context, path string, args []string) error {
 		if err != nil || n < 1 || n > 65535 {
 			return errors.New("usage: cronhop fleet port <1-65535>   (use the same port on every machine in the fleet)")
 		}
+		if err := portFree(ctx, args[0]); err != nil {
+			return err
+		}
 		if err := setFleetPort(path, n); err != nil {
 			return err
 		}
@@ -289,7 +292,7 @@ func fleetCmd(ctx context.Context, path string, args []string) error {
 		if len(args) > 0 {
 			member = args[0]
 		}
-		fmt.Println(fleetACL(member))
+		fmt.Println(fleetACL(member, fleetPort()))
 		return nil
 	case "rm", "remove":
 		if len(args) != 1 {
