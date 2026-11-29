@@ -47,7 +47,7 @@ Usage:
                                   secrets for {{secret.NAME}} in jobs (macOS Keychain, or a private file);
                                   lift moves tokens typed into job headers into secrets
   cronhop system                  list the machine's own cron jobs (crontab, /etc/cron.d...)
-  cronhop fleet                   this machine's place in the fleet; join, controller, scan, add, rm, allow, leave, reset
+  cronhop fleet                   this machine's place in the fleet; join, controller, scan, acl, add, rm, allow, leave, reset
                                   join your Tailscale network to manage every machine's cronhop from one dashboard
   cronhop edit                    open the config in $EDITOR
   cronhop version

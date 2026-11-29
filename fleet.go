@@ -417,9 +417,16 @@ func tailscaleGuard(next http.Handler, token string) http.Handler {
 	})
 }
 
-// allowName is what to put in tailnet_allow to let this caller in: its first tag, or its login.
+// controllerTag is the Tailscale tag we suggest giving the controller, so members allow just that tag.
+const controllerTag = "tag:cronhop"
+
+// allowName is what to put in tailnet_allow to let this caller in: tag:cronhop if it has it, else its first tag,
+// or its login.
 func allowName(who *apitype.WhoIsResponse) string {
 	if who.Node != nil && len(who.Node.Tags) > 0 {
+		if slices.Contains(who.Node.Tags, controllerTag) {
+			return controllerTag
+		}
 		return who.Node.Tags[0]
 	}
 	if who.UserProfile != nil && who.UserProfile.LoginName != "" {
@@ -581,6 +588,23 @@ type helloInfo struct {
 	OS      string `json:"os"`
 	Version string `json:"version"`
 	Role    string `json:"role,omitempty"`
+}
+
+// fleetACL is the Tailscale policy we suggest: a tag for the controller, and port 8786 open between it and the
+// members, both ways (the controller manages members; members find the controller).
+func fleetACL(memberTag string) string {
+	return `// In the Tailscale admin console: Access controls. Merge these into your policy file.
+"tagOwners": {
+  "` + controllerTag + `": ["autogroup:admin"],
+},
+"acls": [
+  // the cronhop controller manages the members
+  {"action": "accept", "src": ["` + controllerTag + `"], "dst": ["` + memberTag + `:` + fleetPort + `"]},
+  // members find the controller
+  {"action": "accept", "src": ["` + memberTag + `"], "dst": ["` + controllerTag + `:` + fleetPort + `"]},
+],
+// Then give the controller machine the tag (Machines → … → Edit ACL tags → add ` + controllerTag + `),
+// and on each member run: cronhop fleet allow ` + controllerTag
 }
 
 func fleetHello() helloInfo {

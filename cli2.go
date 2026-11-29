@@ -268,6 +268,14 @@ func fleetCmd(ctx context.Context, path string, args []string) error {
 			fmt.Printf("\n  %s (%s%s)\n    %s\n", c.Name, c.OS, state, c.Command)
 		}
 		return nil
+	case "acl":
+		// The Tailscale policy for a dedicated controller tag. Members are tag:server unless told otherwise.
+		member := "tag:server"
+		if len(args) > 0 {
+			member = args[0]
+		}
+		fmt.Println(fleetACL(member))
+		return nil
 	case "rm", "remove":
 		if len(args) != 1 {
 			return errors.New("usage: cronhop fleet rm <name>")
@@ -311,7 +319,7 @@ func fleetCmd(ctx context.Context, path string, args []string) error {
 		fmt.Println("new address made; the old one and its controller no longer get in. See it with: cronhop fleet")
 		return nil
 	}
-	return errors.New("usage: cronhop fleet [status | join [--yes] | controller | scan | add <address> [name] | rm <name> | allow [<login or tag:name>] | leave | reset]")
+	return errors.New("usage: cronhop fleet [status | join [--yes] | controller | scan | acl [member-tag] | add <address> [name] | rm <name> | allow [<login or tag:name>] | leave | reset]")
 }
 
 // offerControllers looks for controllers on the tailnet and offers to let in each one that can't connect yet.
@@ -347,7 +355,7 @@ func offerControllers(ctx context.Context, path string, yes bool) error {
 			"  - one machine is the controller (`cronhop fleet controller` on the one whose dashboard you use), running cronhop 0.11 or newer;\n" +
 			"  - your Tailscale access rules let this machine reach it on port " + fleetPort + ".\n" +
 			"Then run `cronhop fleet join` again. Or skip the search: the controller lists this machine under Settings → Fleet\n" +
-			"with the exact `cronhop fleet allow ...` to run here.")
+			"with the exact `cronhop fleet allow ...` to run here. For a Tailscale rule and a controller tag, see: cronhop fleet acl")
 		return nil
 	}
 	tty := false

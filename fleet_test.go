@@ -159,3 +159,13 @@ func TestKnocks(t *testing.T) {
 		t.Fatalf("knocks: %+v", ks)
 	}
 }
+
+func TestAllowNamePrefersCronhopTag(t *testing.T) {
+	who := &apitype.WhoIsResponse{Node: &tailcfg.Node{Tags: []string{"tag:laptop", "tag:cronhop"}}, UserProfile: &tailcfg.UserProfile{}}
+	if got := allowName(who); got != "tag:cronhop" {
+		t.Fatalf("allowName = %s", got)
+	}
+	if acl := fleetACL("tag:server"); !strings.Contains(acl, `"tag:cronhop:8786"`) || !strings.Contains(acl, `"tag:server:8786"`) {
+		t.Fatalf("acl:\n%s", acl)
+	}
+}
