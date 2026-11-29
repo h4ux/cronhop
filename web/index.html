@@ -38,14 +38,17 @@ pre{margin:0;padding:16px;max-height:420px;overflow:auto;font:12px/1.5 ui-monosp
 .empty p{margin:0 0 14px;color:var(--mut)}
 #login{max-width:420px;margin:80px auto;padding:24px}
 input,select,textarea{font:inherit;width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+input:not([type=checkbox]):not([type=radio]),select{height:36px}
+select{appearance:none;-webkit-appearance:none;padding-right:30px;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center}
+input.sec{font:12.5px ui-monospace,Menlo,monospace;color:var(--acc)}
 textarea{font:12px/1.5 ui-monospace,Menlo,monospace;min-height:64px;resize:vertical}
-dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);padding:0;width:min(640px,94vw);max-height:90vh}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);padding:0;width:min(640px,94vw);max-height:90vh;overflow:hidden}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog form{display:flex;flex-direction:column;max-height:90vh}
 .dh{padding:16px 20px;border-bottom:1px solid var(--line);font-weight:600;font-size:16px}
 .db{padding:16px 20px;display:grid;gap:14px;overflow:auto}
 .df{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center}
-label.f{display:grid;gap:5px;font-size:13px;font-weight:500}
+label.f{display:grid;gap:5px;font-size:13px;font-weight:500;align-content:start}
 label.f small,.hint{font-weight:400;color:var(--mut);font-size:12px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
@@ -106,13 +109,15 @@ details[open] summary{margin-bottom:12px}
 .banner a{color:var(--acc)}.banner code{background:var(--card);padding:2px 6px;border-radius:5px}
 fieldset.sec{border:1px solid var(--line);border-radius:10px;padding:12px 14px 14px;margin:0;display:grid;gap:12px;min-width:0}
 fieldset.sec legend{font-size:13px;font-weight:600;padding:0 6px}
+fieldset.sec:not(:has(>:not(legend):not([hidden]))){padding-top:0;padding-bottom:0;border-width:1px 0 0;border-radius:0}
 .chk{display:inline-flex;gap:6px;align-items:center;cursor:pointer}.chk input{width:auto}
 .stack{display:grid;gap:12px}
 .lbl{font-size:13px;font-weight:500}
 .hdrs{display:grid;gap:6px}
-.hdr{display:grid;grid-template-columns:1fr 1.4fr auto;gap:6px}
-.hdr button,.rm{padding:4px 9px}
-button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashed}
+.hdr{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) 36px;gap:6px}
+.hdr button{padding:0;height:36px;width:36px;color:var(--mut)}.rm{padding:4px 9px}
+button.add{display:block;justify-self:start;font-size:13px;padding:2px 0;border:0;background:none;color:var(--acc)}
+button.add:hover{text-decoration:underline}
 .rule{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px;background:var(--bg)}
 .rule .top{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:600;color:var(--mut)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips label{display:inline-flex;gap:4px;align-items:center;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;cursor:pointer}
@@ -628,6 +633,10 @@ const isOn = (attr, val) => fj.querySelectorAll('[' + attr + ']').forEach(n => n
 const radio = name => fj.querySelector(`input[name=${name}]:checked`).value;
 function setRadio(name, v) { fj.querySelector(`input[name=${name}][value="${v}"]`).checked = true; }
 function setKind(k) { setRadio('kind', k); isOn('data-k', k); fj.dataset.kind = k; }
+function syncBody() {
+  for (const [m, b] of [[F.method, F.body], [F.cmethod, F.cbody]]) b.closest('label').hidden = ['GET', 'HEAD'].includes(m.value) && !b.value.trim();
+}
+F.method.addEventListener('change', syncBody); F.cmethod.addEventListener('change', syncBody);
 function setMode(m) { setRadio('smode', m); isOn('data-s', m); if (m === 'rules' && !$('rules').children.length) addRule({days: 'weekdays', every: '1h'}); }
 F.eop.innerHTML = [...F.op.options].filter(o => o.value).map(o => o.outerHTML).join('');
 function setELook(v) { F.elook.value = v; isOn('data-elook', v); }
@@ -664,7 +673,9 @@ function addRow(box, a = '', b = '', ph = ['Header', 'Value'], lists = ['hdrName
   i1.setAttribute('aria-label', ph[0]); i2.setAttribute('aria-label', ph[1]);
   if (lists[0]) i1.setAttribute('list', lists[0]);
   if (lists[1]) i2.setAttribute('list', lists[1]);
-  row.append(i1, i2, el('button', {type: 'button', textContent: '×', title: 'Remove', onclick: () => row.remove()}));
+  const mark = () => i2.classList.toggle('sec', /\{\{\s*secret\./.test(i2.value));
+  i2.addEventListener('input', mark); mark();
+  row.append(i1, i2, el('button', {type: 'button', textContent: '×', title: 'Remove', 'aria-label': 'Remove', onclick: () => row.remove()}));
   $(box).append(row);
   return i1;
 }
@@ -902,7 +913,7 @@ async function openJob(name) {
   } else { F.schedule.value = j.schedule || ''; syncPreset(); $('keepCron').hidden = true; setMode('cron'); }
   loadCheck(j.when);
   if (j.timeout || j.notify || j.pause_after || j.retries || j.on_missed === 'skip') fj.querySelector('details').open = true;
-  preview(); $('dJob').showModal(); F.name.focus();
+  preview(); syncBody(); $('dJob').showModal(); F.name.focus();
 }
 
 fj.addEventListener('change', e => {

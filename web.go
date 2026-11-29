@@ -94,6 +94,7 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cache-Control", "no-cache") // after an upgrade, the browser must not keep showing the old dashboard
 		w.Write(indexHTML)
 	})
 
