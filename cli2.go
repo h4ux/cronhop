@@ -322,8 +322,11 @@ func offerControllers(ctx context.Context, path string, yes bool) error {
 		return err
 	}
 	if len(found) == 0 {
-		fmt.Println("none found. Make one with `cronhop fleet controller` on the machine whose dashboard you use; it then lists this machine,\n" +
-			"or shows what to allow here if it can't get in.")
+		fmt.Println("none found. Check that:\n" +
+			"  - one machine is the controller (`cronhop fleet controller` on the one whose dashboard you use), running cronhop 0.11 or newer;\n" +
+			"  - your Tailscale access rules let this machine reach it on port " + fleetPort + ".\n" +
+			"Then run `cronhop fleet join` again. Or skip the search: the controller lists this machine under Settings → Fleet\n" +
+			"with the exact `cronhop fleet allow ...` to run here.")
 		return nil
 	}
 	tty := false
