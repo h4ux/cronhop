@@ -608,7 +608,7 @@ func fleetPeers(ctx context.Context) ([]peerInfo, error) {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 
-	if st := tailscaleStatus(ctx, true); st != nil {
+	if st := tailscaleStatus(ctx, true); st != nil && os.Getenv("CRONHOP_FLEET_VIA") != "tailcat" {
 		direct := &http.Client{Timeout: 3 * time.Second}
 		for _, p := range st.Peer {
 			if len(p.TailscaleIPs) == 0 {

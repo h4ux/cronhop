@@ -233,7 +233,7 @@ func fleetCmd(ctx context.Context, path string, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("added %s. Pick it at the top of the dashboard.\n", name)
+		fmt.Printf("added %s. Pick it in the dashboard's sidebar.\n", name)
 		return nil
 	case "rm", "remove":
 		if len(args) != 1 {

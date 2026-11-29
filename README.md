@@ -1,8 +1,33 @@
 <p align="center"><img src="assets/wordmark.svg" width="260" alt="cronhop"></p>
 
-# cronhop
+<p align="center"><strong>Cron for your machine and all your servers, in one dashboard.</strong><br>One small Go binary for macOS and Linux, with a menu bar app, a web UI and a CLI.</p>
 
-Fast, light cron for your machine **and** your servers. One small Go binary, for macOS and Linux.
+<p align="center">
+  <a href="https://github.com/h4ux/cronhop/actions/workflows/ci.yml"><img src="https://github.com/h4ux/cronhop/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/h4ux/cronhop/releases/latest"><img src="https://img.shields.io/github/v/release/h4ux/cronhop?sort=semver" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/h4ux/cronhop" alt="MIT license"></a>
+  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/h4ux/cronhop" alt="Go version"></a>
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey" alt="macOS and Linux">
+  <a href="https://github.com/h4ux/homebrew-cronhop"><img src="https://img.shields.io/badge/homebrew-h4ux%2Fcronhop-orange" alt="Homebrew tap"></a>
+  <a href="https://goreportcard.com/report/github.com/h4ux/cronhop"><img src="https://goreportcard.com/badge/github.com/h4ux/cronhop" alt="Go Report Card"></a>
+</p>
+
+<p align="center"><img src="docs/images/dashboard.png" width="900" alt="The cronhop dashboard: machines in a sidebar, jobs with their recent runs, and the run history"></p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#use">Use</a> ·
+  <a href="#config">Config</a> ·
+  <a href="#all-your-machines-the-fleet">Fleet</a> ·
+  <a href="#security">Security</a> ·
+  <a href="#contributing">Contributing</a>
+</p>
+
+## Why cronhop
+
+Cron is great until you need to know whether a job ran, why it failed, or what runs on which server. cronhop keeps cron's simplicity (a schedule and a command) and adds what's missing: history and logs, alerts, retries, secrets, and one dashboard for every machine, without a database, an agent to install on servers, or opening ports.
+
+## Features
 
 - Run jobs **locally**, over **SSH** (it uses your `~/.ssh/config`, agent and jump hosts; nothing to install on the server), or as **HTTP** calls.
 - **Import** existing crontabs from a file, a URL, a pipe, or a server's `crontab -l`.
@@ -14,6 +39,15 @@ Fast, light cron for your machine **and** your servers. One small Go binary, for
 - Shows the machine's **own cron jobs** (crontab, `/etc/cron.d`, `cron.daily`...), marked as managed by the system, and moves them over in one click.
 - **All your machines in one dashboard**: one cronhop is the controller; the others are reached over [Tailscale](https://tailscale.com) when they run it, or over the built-in [tailcat](https://github.com/tailscale/tailcat) when they don't. No ports opened, no account needed.
 - Three ways to use it: a **menu bar app** (macOS, Linux desktops), a **web UI**, and a **CLI**.
+- Updates itself if you want it to, the way it was installed.
+
+## Screenshots
+
+| Every machine in one place | A job's uptime and history |
+| --- | --- |
+| <img src="docs/images/fleet.png" alt="The dashboard showing another machine in the fleet"> | <img src="docs/images/job.png" alt="A job page with uptime, run strip and history"> |
+| **The job editor** | **On a phone** |
+| <img src="docs/images/editor.png" alt="Editing an HTTP job that uses a secret in its header"> | <img src="docs/images/phone.png" width="260" alt="The dashboard on a phone"> |
 
 ## Install
 
@@ -236,7 +270,7 @@ The dashboard lists the jobs the machine's own cron runs (your crontab, `/etc/cr
 
 ### All your machines: the fleet
 
-Pick one cronhop, say the one on your Mac, as the **controller**. Every other machine **joins**, and the controller's dashboard shows them all: pick one at the top to see and manage its jobs, history, secrets and settings. No ports are opened anywhere.
+Pick one cronhop, say the one on your Mac, as the **controller**. Every other machine **joins**, and the controller's dashboard lists them all in its sidebar: pick one to see and manage its jobs, history, secrets and settings. No ports are opened anywhere.
 
 On the controller:
 
@@ -311,6 +345,21 @@ The check only asks GitHub's public releases API for the latest version number; 
 
 To install updates by themselves, turn on **Settings → Install updates automatically** (or `auto_update = true`). cronhop then updates the way it was installed: with `brew upgrade` for Homebrew, or, for the install script, by downloading the release, checking it against the release's checksums and replacing its own binary. It waits until no job is running, then restarts. `cronhop update install` does the same once, by hand.
 
+## Security
+
+cronhop runs commands, so it's built to keep control with you:
+
+- The dashboard listens on `127.0.0.1` and needs a token; API calls need a custom header, which blocks cross-site requests.
+- Secrets stay in the macOS Keychain or a `0600` file, are filled in only at run time, and are hidden in output. They're never readable through the fleet.
+- Fleet machines admit only your Tailscale identity (or names you allow), or exactly one paired controller key over tailcat. No ports are opened.
+- Downloads (the install script and auto-update) are checked against the release's SHA-256 checksums.
+
+Found a vulnerability? Please don't open a public issue. See [SECURITY.md](SECURITY.md) for how to report it privately.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md): how to build, test and run cronhop locally, and what makes a change easy to accept. The reasoning behind the design is in [docs/design-log.md](docs/design-log.md).
+
 ## License
 
-MIT
+[MIT](LICENSE). cronhop builds on [Tailscale](https://github.com/tailscale/tailscale) and [tailcat](https://github.com/tailscale/tailcat) (BSD 3-Clause), [fyne systray](https://github.com/fyne-io/systray), [robfig/cron](https://github.com/robfig/cron) and [BurntSushi/toml](https://github.com/BurntSushi/toml).

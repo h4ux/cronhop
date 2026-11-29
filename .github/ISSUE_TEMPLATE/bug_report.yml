@@ -1,0 +1,36 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Please leave out tokens, passwords, hostnames and anything private. Security problems go to SECURITY.md, not here."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: Steps, and the job's config if it matters (with secrets as {{secret.NAME}}).
+  - type: input
+    id: version
+    attributes:
+      label: cronhop version
+      description: Output of `cronhop version`
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installed with
+      options: [Homebrew formula, Mac app (cask), Install script, go install / built from source]
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      placeholder: macOS 15, Ubuntu 24.04...
