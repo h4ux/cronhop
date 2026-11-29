@@ -54,6 +54,7 @@ func loadConfig(path string) ([]*Job, error) {
 	var c struct {
 		Notify       string   `toml:"notify"`
 		CheckUpdates *bool    `toml:"check_updates"` // these are read by readGlobals; listed so they aren't unknown keys
+		AutoUpdate   bool     `toml:"auto_update"`
 		HistoryDays  *int     `toml:"history_days"`
 		HistoryMB    *int     `toml:"history_mb"`
 		StatusPage   bool     `toml:"status_page"`

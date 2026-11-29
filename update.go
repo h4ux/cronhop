@@ -26,6 +26,7 @@ type updateInfo struct {
 	Error     string    `json:"error,omitempty"`
 	How       string    `json:"how"`                // the command that updates this install
 	Notified  string    `json:"notified,omitempty"` // version we already sent a desktop notification for
+	AutoTried time.Time `json:"auto_tried,omitzero"` // last automatic install attempt that failed
 }
 
 func updatePath() string { return filepath.Join(stateDir(), "update.json") }
@@ -139,19 +140,30 @@ func howToUpdate() string {
 }
 
 // updateLoop checks for a new release once a day (if enabled in the config) and sends one desktop
-// notification per new version. Hourly ticks make up for a computer that slept through the day.
+// notification per new version, or installs it when auto_update is on. Hourly ticks make up for a computer that slept through the day.
 func updateLoop(ctx context.Context, path string) {
 	tick := func() {
-		if !readGlobals(path).updatesOn() || parseVersion(version) == nil {
+		g := readGlobals(path)
+		if !g.updatesOn() || parseVersion(version) == nil {
 			return
 		}
-		if u := readUpdateInfo(); time.Since(u.CheckedAt) < 24*time.Hour {
-			return
+		u := readUpdateInfo()
+		if time.Since(u.CheckedAt) >= 24*time.Hour {
+			if u = checkUpdate(ctx); u.Error != "" {
+				log.Printf("update check: %s", u.Error)
+				return
+			}
 		}
-		u := checkUpdate(ctx)
-		if u.Error != "" {
-			log.Printf("update check: %s", u.Error)
-			return
+		// Installing waits for running jobs (checked hourly), and a failed attempt waits a day.
+		if g.AutoUpdate && u.Available && !anyJobRunning() && time.Since(u.AutoTried) > 24*time.Hour {
+			desktopNotify("Updating cronhop to " + u.Latest + "…")
+			if err := installUpdate(ctx, u.Latest, true); err != nil {
+				log.Printf("auto-update to %s: %v", u.Latest, err)
+				u.AutoTried, u.Error = time.Now(), "automatic update failed: "+err.Error()
+				saveUpdateInfo(u)
+				desktopNotify("cronhop couldn't update itself: " + err.Error() + ". Update with: " + u.How)
+			}
+			return // brew is upgrading in the background, or this process was replaced
 		}
 		if u.Available && u.Notified != u.Latest {
 			desktopNotify(fmt.Sprintf("cronhop %s is available. Update with: %s", u.Latest, u.How))

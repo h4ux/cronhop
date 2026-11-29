@@ -372,7 +372,8 @@ button.add:hover{text-decoration:underline}
       <p class="hint" id="uInfo" style="margin:0"></p>
       <div><button type="button" id="uCheck">Check now</button> <span id="uOut" class="hint" aria-live="polite"></span></div>
       <label class="chk"><input type="checkbox" name="check_updates"> Check for updates every day</label>
-      <small class="hint">Asks GitHub for the latest release version; nothing about you is sent. You get one desktop notification per new version.</small>
+      <label class="chk"><input type="checkbox" name="auto_update"> Install updates automatically</label>
+      <small class="hint">Asks GitHub for the latest release version; nothing about you is sent. Without automatic installs you get one desktop notification per new version. With them, cronhop updates itself the way it was installed (Homebrew, or the install script's checked download) when no job is running, and restarts.</small>
     </fieldset>
     <p class="hint" id="sInfo"></p>
     <p class="err" id="sErr" role="alert"></p>
@@ -546,6 +547,7 @@ async function loadFleet() {
   if (!peers.length) return;
   const all = [{name: '', label: 'This machine', online: true}, ...peers.map(p => ({...p, label: p.name}))];
   const res = await Promise.all(all.map(async m => {
+    if (m.error) return {m, err: m.error};
     if (!m.online) return {m, err: 'offline' + (m.last_seen ? ', seen ' + ago(m.last_seen) : '')};
     try { return {m, jobs: await api('/api/jobs', 'GET', undefined, m.name)}; } catch (e) { return {m, err: e.message}; }
   }));
@@ -1014,7 +1016,7 @@ async function openSettings() {
   $('tnBox').hidden = !!machine; // a machine's fleet settings are managed on the machine itself
   if (!machine) loadTailnet();
   try {
-    const s = await api('/api/settings'); FS.notify.value = s.notify || ''; FS.check_updates.checked = s.check_updates;
+    const s = await api('/api/settings'); FS.notify.value = s.notify || ''; FS.check_updates.checked = s.check_updates; FS.auto_update.checked = s.auto_update;
     FS.status_page.checked = s.status_page; showStatusLinks();
     setHDays(s.history_days); setHMB(s.history_mb); $('hOut').textContent = ''; showUsage();
     $('sInfo').textContent = 'Config file: ' + s.config; loadUpdate(false);
@@ -1024,7 +1026,7 @@ async function openSettings() {
 const setHDays = bindCustom(FS.hdays, FS.hdaysC), setHMB = bindCustom(FS.hmb, FS.hmbC);
 function saveSettings() {
   const num = (sel, input) => { const v = customVal(sel, input); const n = parseInt(v, 10); if (sel.value === 'custom' && !(n > 0)) throw new Error('Enter a number above 0 for the history limit.'); return n || 0; };
-  return api('/api/settings', 'PUT', {notify: FS.notify.value.trim(), check_updates: FS.check_updates.checked,
+  return api('/api/settings', 'PUT', {notify: FS.notify.value.trim(), check_updates: FS.check_updates.checked, auto_update: FS.auto_update.checked && FS.check_updates.checked,
     history_days: num(FS.hdays, FS.hdaysC), history_mb: num(FS.hmb, FS.hmbC), status_page: FS.status_page.checked});
 }
 async function showUsage(u) {

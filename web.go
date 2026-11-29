@@ -412,7 +412,7 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 	mux.Handle("GET /api/settings", api(func(r *http.Request) (any, error) {
 		g := readGlobals(path)
 		days, mb := historyLimits(path)
-		return map[string]any{"notify": g.Notify, "check_updates": g.updatesOn(), "history_days": days, "history_mb": mb,
+		return map[string]any{"notify": g.Notify, "check_updates": g.updatesOn(), "auto_update": g.AutoUpdate, "history_days": days, "history_mb": mb,
 			"status_page": g.StatusPage, "config": path, "version": version}, nil
 	}))
 
@@ -420,6 +420,7 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 		var in struct {
 			Notify       string
 			CheckUpdates *bool `json:"check_updates"`
+			AutoUpdate   *bool `json:"auto_update"`
 			HistoryDays  *int  `json:"history_days"`
 			HistoryMB    *int  `json:"history_mb"`
 			StatusPage   *bool `json:"status_page"`
@@ -442,6 +443,9 @@ func webHandler(ctx context.Context, path, token string) http.Handler {
 			}
 			if in.StatusPage != nil {
 				g.StatusPage = *in.StatusPage
+			}
+			if in.AutoUpdate != nil {
+				g.AutoUpdate = *in.AutoUpdate
 			}
 			if in.CheckUpdates != nil {
 				g.CheckUpdates = nil // on is the default, so it isn't written

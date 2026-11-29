@@ -290,7 +290,10 @@ func trayReady(ctx context.Context, path string) {
 						p := peers[i]
 						fleetNames = append(fleetNames, p.Name)
 						state := "online"
-						if !p.Online {
+						switch {
+						case p.Error != "":
+							state = "not letting this Mac in"
+						case !p.Online:
 							state = "offline"
 						}
 						it.SetTitle(fmt.Sprintf("%s   %s · %s", p.Name, p.Via, state))

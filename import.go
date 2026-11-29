@@ -128,6 +128,7 @@ func parseImport(data []byte, target string, taken map[string]bool) (jobs []*Job
 	var file struct {
 		Notify       string   `toml:"notify"`
 		CheckUpdates *bool    `toml:"check_updates"`
+		AutoUpdate   bool     `toml:"auto_update"`
 		HistoryDays  *int     `toml:"history_days"`
 		HistoryMB    *int     `toml:"history_mb"`
 		StatusPage   bool     `toml:"status_page"`
@@ -144,7 +145,7 @@ func parseImport(data []byte, target string, taken map[string]bool) (jobs []*Job
 	if u := md.Undecoded(); len(u) > 0 {
 		return nil, []string{fmt.Sprintf("unknown keys in the file: %v", u)}
 	}
-	if file.Notify != "" || file.CheckUpdates != nil || file.HistoryDays != nil || file.HistoryMB != nil ||
+	if file.Notify != "" || file.CheckUpdates != nil || file.AutoUpdate || file.HistoryDays != nil || file.HistoryMB != nil ||
 		file.StatusPage || file.Fleet != "" || file.Tailnet || file.TailnetName != "" || len(file.TailnetAllow) > 0 {
 		warnings = append(warnings, "top-level settings in the file (alerts, updates, history, fleet) were not imported; set them in Settings")
 	}

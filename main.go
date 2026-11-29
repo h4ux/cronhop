@@ -32,7 +32,7 @@ Usage:
   cronhop install [--web ADDR]    start at login/boot: launchd on macOS, systemd on Linux
   cronhop uninstall               remove that service (keeps config and history)
   cronhop web-token               print the web UI access token
-  cronhop update                  check for a new version (also checked daily; check_updates = false turns that off)
+  cronhop update [install]         check for a new version, or install it (auto_update = true does that daily)
   cronhop list                    show jobs, last result and next run
   cronhop run <job>               run a job now (works even when paused)
   cronhop next <job> [n]          show the next n run times (default 5)
@@ -47,7 +47,7 @@ Usage:
                                   secrets for {{secret.NAME}} in jobs (macOS Keychain, or a private file);
                                   lift moves tokens typed into job headers into secrets
   cronhop system                  list the machine's own cron jobs (crontab, /etc/cron.d...)
-  cronhop fleet                   this machine's place in the fleet; join, controller, add, rm, leave, reset
+  cronhop fleet                   this machine's place in the fleet; join, controller, add, rm, allow, leave, reset
                                   join your Tailscale network to manage every machine's cronhop from one dashboard
   cronhop edit                    open the config in $EDITOR
   cronhop version
@@ -131,6 +131,22 @@ func dispatch(cmd string, args []string) error {
 		return uninstallService()
 	case "update":
 		u := checkUpdate(ctx)
+		if len(args) > 0 && args[0] == "install" {
+			if u.Error != "" || !u.Available {
+				fmt.Printf("nothing to install: you have %s. %s\n", u.Current, u.Error)
+				return nil
+			}
+			fmt.Printf("installing cronhop %s...\n", u.Latest)
+			if err := installUpdate(ctx, u.Latest, false); err != nil {
+				return err
+			}
+			if strings.HasPrefix(u.How, "brew") {
+				fmt.Println("brew is upgrading it in the background; the service restarts when it's done (log: " + filepath.Join(stateDir(), "update.log") + ")")
+			} else {
+				fmt.Println("installed. Restart cronhop to run it (on Linux: systemctl restart cronhop, or systemctl --user restart cronhop)")
+			}
+			return nil
+		}
 		switch {
 		case u.Error != "":
 			return errors.New(u.Error)

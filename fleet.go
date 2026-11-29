@@ -362,11 +362,22 @@ func tailscaleGuard(next http.Handler, token string) http.Handler {
 		}
 		self := st.User[st.Self.UserID].LoginName
 		if !tailnetAllowed(who, self, readGlobals(configPath()).TailnetAllow, st.Self.Tags != nil && st.Self.Tags.Len() > 0) {
-			http.Error(w, "this cronhop belongs to someone else; its owner can add you to tailnet_allow", http.StatusForbidden)
+			http.Error(w, "not allowed in; to let it in, run on this machine: cronhop fleet allow "+allowName(who), http.StatusForbidden)
 			return
 		}
 		fleetPass(w, r, next, token)
 	})
+}
+
+// allowName is what to put in tailnet_allow to let this caller in: its first tag, or its login.
+func allowName(who *apitype.WhoIsResponse) string {
+	if who.Node != nil && len(who.Node.Tags) > 0 {
+		return who.Node.Tags[0]
+	}
+	if who.UserProfile != nil && who.UserProfile.LoginName != "" {
+		return who.UserProfile.LoginName
+	}
+	return "<login or tag:name>"
 }
 
 // tailnetAllowed: the device's owner (when the device isn't tagged), plus anyone or any tag listed in tailnet_allow.
@@ -512,6 +523,7 @@ type peerInfo struct {
 	OS     string    `json:"os,omitempty"`
 	Online bool      `json:"online"`
 	Seen   time.Time `json:"last_seen,omitzero"`
+	Error  string    `json:"error,omitempty"` // e.g. it runs cronhop but doesn't let this controller in
 	base   string
 	hc     *http.Client
 }
@@ -536,6 +548,9 @@ func fleetCall(ctx context.Context, hc *http.Client, method, u string, out any) 
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if resp.StatusCode == http.StatusForbidden {
+		return &fleetRefusal{strings.TrimSpace(string(b))}
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s", strings.TrimSpace(string(b)))
 	}
@@ -551,9 +566,15 @@ var peerCache struct {
 }
 
 type probeResult struct {
-	at    time.Time
-	hello *helloInfo
+	at      time.Time
+	hello   *helloInfo
+	refused string // it runs cronhop but turned us away, and why
 }
+
+// fleetRefusal: a machine answered but won't let this controller in.
+type fleetRefusal struct{ msg string }
+
+func (e *fleetRefusal) Error() string { return e.msg }
 
 func errNotController() error {
 	return errors.New("this machine isn't the fleet's controller; make it one in Settings → Fleet")
@@ -599,8 +620,8 @@ func fleetPeers(ctx context.Context) ([]peerInfo, error) {
 			pi := peerInfo{Name: strings.Split(dns, ".")[0], Via: "tailscale", Where: dns, OS: p.OS, Online: p.Online, Seen: p.LastSeen, base: base, hc: direct}
 			pr, known := peerCache.probe[ip]
 			if !p.Online || known && time.Since(pr.at) < time.Minute {
-				if pr.hello != nil {
-					pi.Online = p.Online
+				if pr.hello != nil || pr.refused != "" {
+					pi.Error = pr.refused
 					add(pi)
 				}
 				continue
@@ -611,10 +632,16 @@ func fleetPeers(ctx context.Context) ([]peerInfo, error) {
 				var h helloInfo
 				err := fleetCall(ctx, direct, "GET", base+"/api/fleet/hello", &h)
 				mu.Lock()
-				if err == nil {
-					probed[ip] = probeResult{time.Now(), &h}
+				var refused *fleetRefusal
+				switch {
+				case err == nil:
+					probed[ip] = probeResult{at: time.Now(), hello: &h}
 					out = append(out, pi)
-				} else {
+				case errors.As(err, &refused):
+					probed[ip] = probeResult{at: time.Now(), refused: refused.msg}
+					pi.Error = refused.msg
+					out = append(out, pi)
+				default: // not running cronhop
 					probed[ip] = probeResult{at: time.Now()}
 				}
 				mu.Unlock()

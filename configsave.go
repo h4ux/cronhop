@@ -103,6 +103,7 @@ func fmtDuration(d time.Duration) string {
 type globals struct {
 	Notify       string `toml:"notify,omitempty"`        // default alert webhook
 	CheckUpdates *bool  `toml:"check_updates,omitempty"` // nil = on
+	AutoUpdate   bool   `toml:"auto_update,omitempty"`   // install new releases by itself
 	HistoryDays  *int   `toml:"history_days,omitempty"`  // keep runs this many days; nil = default, 0 = forever
 	HistoryMB    *int   `toml:"history_mb,omitempty"`    // cap history at this size; nil = default, 0 = no cap
 

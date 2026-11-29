@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -168,7 +169,11 @@ func fleetCmd(ctx context.Context, path string, args []string) error {
 			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 			fmt.Fprintln(w, "MACHINE\tVIA\tSTATE")
 			for _, p := range peers {
-				fmt.Fprintf(w, "%s\t%s\t%s\n", p.Name, p.Via, map[bool]string{true: "online", false: "offline"}[p.Online])
+				state := map[bool]string{true: "online", false: "offline"}[p.Online]
+				if p.Error != "" {
+					state = p.Error
+				}
+				fmt.Fprintf(w, "%s\t%s\t%s\n", p.Name, p.Via, state)
 			}
 			w.Flush()
 		}
@@ -235,6 +240,31 @@ func fleetCmd(ctx context.Context, path string, args []string) error {
 			return errors.New("usage: cronhop fleet rm <name>")
 		}
 		return removeMachine(args[0])
+	case "allow":
+		// Over Tailscale, who besides this machine's owner may manage it: logins and tag:name (tagged devices have no owner).
+		g := readGlobals(path)
+		if len(args) == 0 {
+			if len(g.TailnetAllow) == 0 {
+				fmt.Println("only this machine's Tailscale owner. Add more: cronhop fleet allow <login or tag:name>")
+			}
+			for _, a := range g.TailnetAllow {
+				fmt.Println(a)
+			}
+			return nil
+		}
+		err := updateConfig(path, func(g *globals, jobs []*Job) ([]*Job, error) {
+			for _, a := range args {
+				if a = strings.TrimSpace(a); a != "" && !slices.Contains(g.TailnetAllow, a) {
+					g.TailnetAllow = append(g.TailnetAllow, a)
+				}
+			}
+			return jobs, nil
+		})
+		if err != nil {
+			return err
+		}
+		fmt.Printf("allowed: %s. Your controller sees this machine within a minute.\n", strings.Join(args, ", "))
+		return nil
 	case "leave":
 		if err := setRole(""); err != nil {
 			return err
@@ -248,5 +278,5 @@ func fleetCmd(ctx context.Context, path string, args []string) error {
 		fmt.Println("new address made; the old one and its controller no longer get in. See it with: cronhop fleet")
 		return nil
 	}
-	return errors.New("usage: cronhop fleet [status | join | controller | add <address> [name] | rm <name> | leave | reset]")
+	return errors.New("usage: cronhop fleet [status | join | controller | add <address> [name] | rm <name> | allow [<login or tag:name>] | leave | reset]")
 }

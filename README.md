@@ -252,7 +252,7 @@ cronhop fleet join
 
 How a machine is reached depends on whether it runs [Tailscale](https://tailscale.com):
 
-- **With Tailscale running**, cronhop uses it: no setup. The controller finds the cronhops on your tailnet by itself. Only your own devices get in (Tailscale identity), plus logins and tags you list in `tailnet_allow = ["friend@example.com", "tag:ops"]`. From any of your devices you can also open a machine's dashboard at `http://<machine>:8786/`.
+- **With Tailscale running**, cronhop uses it: no setup. The controller finds the cronhops on your tailnet by itself. Only your own devices get in (Tailscale identity), plus logins and tags you allow on the machine with `cronhop fleet allow friend@example.com` or `cronhop fleet allow tag:ops`. **Tagged devices** (added with a tagged auth key) have no owner, so a tagged controller must be allowed by its tag; the controller lists a machine that turns it away, with the command to run there. From any of your devices you can also open a machine's dashboard at `http://<machine>:8786/`.
 - **Without Tailscale**, cronhop uses [tailcat](https://github.com/tailscale/tailcat), built in: the same encrypted WireGuard tunnels, with no account and nothing to install. `cronhop fleet join` prints a private address. Add it on the controller, once:
 
   ```sh
@@ -302,6 +302,8 @@ Skipped runs (condition not met) count neither for nor against uptime.
 cronhop checks for a new release once a day. When there is one, you get one desktop notification, a banner in the dashboard with the command to update (`brew upgrade cronhop`, or the install script, depending on how you installed it), and an "Update available" item in the menu bar. Check any time with **Settings → Check now**, the menu bar's **Check for updates**, or `cronhop update`.
 
 The check only asks GitHub's public releases API for the latest version number; nothing about you or your jobs is sent. Turn it off in Settings, or with `check_updates = false` at the top of the config.
+
+To install updates by themselves, turn on **Settings → Install updates automatically** (or `auto_update = true`). cronhop then updates the way it was installed: with `brew upgrade` for Homebrew, or, for the install script, by downloading the release, checking it against the release's checksums and replacing its own binary. It waits until no job is running, then restarts. `cronhop update install` does the same once, by hand.
 
 ## License
 
