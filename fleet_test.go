@@ -2,13 +2,19 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/netip"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"tailscale.com/client/tailscale/apitype"
 	"tailscale.com/ipn/ipnstate"
+	"tailscale.com/tailcfg"
 	"tailscale.com/types/key"
 )
 
@@ -106,5 +112,34 @@ func TestTailcatFleet(t *testing.T) {
 	defer cancel2()
 	if err := fleetCall(other, tailcatHTTP(info.Address, key.NewNode()), "GET", "http://cronhop/api/fleet/hello", &x); err == nil {
 		t.Fatal("a second controller got in")
+	}
+}
+
+func TestFindControllers(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(helloInfo{Name: "boss", Role: "controller"})
+	}))
+	defer srv.Close()
+	oldPort, oldStatus, oldWho := fleetPort, tailscaleStatus, whoIs
+	defer func() { fleetPort, tailscaleStatus, whoIs = oldPort, oldStatus, oldWho }()
+	_, fleetPort, _ = net.SplitHostPort(srv.Listener.Addr().String())
+	tailscaleStatus = func(context.Context, bool) *ipnstate.Status {
+		return &ipnstate.Status{
+			Self: &ipnstate.PeerStatus{UserID: 1, TailscaleIPs: []netip.Addr{netip.MustParseAddr("100.64.0.1")}},
+			User: map[tailcfg.UserID]tailcfg.UserProfile{1: {LoginName: "me@example.com"}},
+			Peer: map[key.NodePublic]*ipnstate.PeerStatus{
+				key.NewNode().Public(): {DNSName: "boss.example.ts.net.", Online: true, TailscaleIPs: []netip.Addr{netip.MustParseAddr("127.0.0.1")}},
+			},
+		}
+	}
+	whoIs = func(context.Context, string) (*apitype.WhoIsResponse, error) {
+		return &apitype.WhoIsResponse{Node: &tailcfg.Node{Tags: []string{"tag:ctl"}}, UserProfile: &tailcfg.UserProfile{LoginName: "tagged-devices"}}, nil
+	}
+	found, err := findControllers(context.Background(), nil)
+	if err != nil || len(found) != 1 || found[0].Name != "boss" || found[0].Allow != "tag:ctl" || found[0].Allowed {
+		t.Fatalf("not allowed yet: %+v %v", found, err)
+	}
+	if found, _ = findControllers(context.Background(), []string{"tag:ctl"}); len(found) != 1 || !found[0].Allowed {
+		t.Fatalf("after allowing the tag: %+v", found)
 	}
 }

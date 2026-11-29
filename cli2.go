@@ -186,6 +186,7 @@ func fleetCmd(ctx context.Context, path string, args []string) error {
 			"Machines on your Tailscale network show up by themselves; for others: cronhop fleet add <address>")
 		return nil
 	case "join":
+		yes := len(args) > 0 && (args[0] == "--yes" || args[0] == "-y")
 		if err := setRole("member"); err != nil {
 			return err
 		}
@@ -194,7 +195,8 @@ func fleetCmd(ctx context.Context, path string, args []string) error {
 			i := readFleetInfo()
 			if i.Role == "member" && i.State == "ready" {
 				if i.Via == "tailscale" {
-					fmt.Printf("ready on Tailscale as %s. Your controller (on the same tailnet) shows it by itself.\n", i.Name)
+					fmt.Printf("ready on Tailscale as %s.\n", i.Name)
+					return offerControllers(ctx, path, yes)
 				} else {
 					fmt.Printf("ready. On your controller, add this machine with (keep the address private):\n  cronhop fleet add %s\nor paste it in the dashboard: Settings → Fleet → Add machine.\n", i.Address)
 				}
@@ -234,6 +236,37 @@ func fleetCmd(ctx context.Context, path string, args []string) error {
 			return err
 		}
 		fmt.Printf("added %s. Pick it in the dashboard's sidebar.\n", name)
+		return nil
+	case "scan":
+		if role != "controller" {
+			return errNotController()
+		}
+		fmt.Println("looking at your tailnet...")
+		peers, err := fleetPeers(ctx)
+		if err != nil {
+			return err
+		}
+		for _, p := range peers {
+			if p.Error != "" {
+				fmt.Printf("%s runs cronhop but doesn't let this machine in: %s\n", p.Name, p.Error)
+			}
+		}
+		cands, err := fleetCandidates(ctx)
+		if err != nil {
+			return err
+		}
+		if len(cands) == 0 {
+			fmt.Println("every Linux and Mac device on your tailnet is in the fleet.")
+			return nil
+		}
+		fmt.Println("\nNot in the fleet yet. To add one, run its command on it:")
+		for _, c := range cands {
+			state := ""
+			if !c.Online {
+				state = ", offline"
+			}
+			fmt.Printf("\n  %s (%s%s)\n    %s\n", c.Name, c.OS, state, c.Command)
+		}
 		return nil
 	case "rm", "remove":
 		if len(args) != 1 {
@@ -278,5 +311,59 @@ func fleetCmd(ctx context.Context, path string, args []string) error {
 		fmt.Println("new address made; the old one and its controller no longer get in. See it with: cronhop fleet")
 		return nil
 	}
-	return errors.New("usage: cronhop fleet [status | join | controller | add <address> [name] | rm <name> | allow [<login or tag:name>] | leave | reset]")
+	return errors.New("usage: cronhop fleet [status | join [--yes] | controller | scan | add <address> [name] | rm <name> | allow [<login or tag:name>] | leave | reset]")
+}
+
+// offerControllers looks for controllers on the tailnet and offers to let in each one that can't connect yet.
+func offerControllers(ctx context.Context, path string, yes bool) error {
+	fmt.Println("looking for cronhop controllers on your tailnet...")
+	found, err := findControllers(ctx, readGlobals(path).TailnetAllow)
+	if err != nil {
+		return err
+	}
+	if len(found) == 0 {
+		fmt.Println("none found. Make one with `cronhop fleet controller` on the machine whose dashboard you use; it then lists this machine,\n" +
+			"or shows what to allow here if it can't get in.")
+		return nil
+	}
+	tty := false
+	if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
+		tty = true
+	}
+	in := bufio.NewReader(os.Stdin)
+	for _, c := range found {
+		if c.Allowed {
+			fmt.Printf("controller %s can already manage this machine; it shows up there within a minute.\n", c.Name)
+			continue
+		}
+		ok := yes
+		if !yes {
+			if !tty {
+				fmt.Printf("controller %s can't manage this machine yet. To let it in: cronhop fleet allow %s\n", c.Name, c.Allow)
+				continue
+			}
+			fmt.Printf("found controller %s. Let it manage this machine (allows %s)? [Y/n] ", c.Name, c.Allow)
+			line, _ := in.ReadString('\n')
+			a := strings.ToLower(strings.TrimSpace(line))
+			ok = a == "" || a == "y" || a == "yes"
+		}
+		if !ok {
+			fmt.Printf("skipped. Later: cronhop fleet allow %s\n", c.Allow)
+			continue
+		}
+		err := updateConfig(path, func(g *globals, jobs []*Job) ([]*Job, error) {
+			if !slices.Contains(g.TailnetAllow, c.Allow) {
+				g.TailnetAllow = append(g.TailnetAllow, c.Allow)
+			}
+			return jobs, nil
+		})
+		if err != nil {
+			return err
+		}
+		fmt.Printf("allowed %s. This machine shows up on %s within a minute.\n", c.Allow, c.Name)
+		if strings.HasPrefix(c.Allow, "tag:") {
+			fmt.Printf("note: every device tagged %s can manage this machine now.\n", c.Allow)
+		}
+	}
+	return nil
 }

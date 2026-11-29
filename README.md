@@ -85,7 +85,7 @@ curl -fsSL https://raw.githubusercontent.com/h4ux/cronhop/main/install.sh | sh -
 
 - As root it installs to `/usr/local/bin` and a system service; as a normal user, to `~/.local/bin` and a user service (with lingering, so it keeps running after you log out).
 - The script verifies the download's SHA-256 checksum. Read it first if you like: [install.sh](install.sh).
-- Options: `--no-service` (binary only), `--version v0.1.0`.
+- Options: `--no-service` (binary only), `--version v0.1.0`, `--join` (join your Tailscale fleet's controller right away).
 - Or build it yourself: `go install github.com/h4ux/cronhop@latest` (on macOS this needs Xcode command line tools for the menu bar).
 
 Remove the service with `cronhop uninstall` (your config and history are kept).
@@ -282,6 +282,12 @@ On each server:
 
 ```sh
 cronhop fleet join
+```
+
+On Tailscale, `fleet join` finds the controller on your tailnet and asks whether to let it manage this machine (`--yes` allows it without asking). The controller does the reverse: **Settings → Fleet** and `cronhop fleet scan` list the Linux and Mac devices on your tailnet that aren't in the fleet yet, each with one command to copy and run there. On Linux that's the install script with `--join`, which installs cronhop and joins in one go:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/h4ux/cronhop/main/install.sh | sh -s -- --join
 ```
 
 How a machine is reached depends on whether it runs [Tailscale](https://tailscale.com):

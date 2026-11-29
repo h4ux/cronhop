@@ -8,6 +8,7 @@
 #   --web ADDR       also serve the web UI on ADDR (e.g. 127.0.0.1:8787)
 #   --no-service     only install the binary
 #   --version vX.Y.Z install that release instead of the latest
+#   --join           join the fleet of the cronhop controller on your Tailscale network (lets it in)
 #
 # As root: installs to /usr/local/bin and a system service. Otherwise: ~/.local/bin and a user service.
 set -eu
@@ -16,11 +17,13 @@ REPO="h4ux/cronhop"
 WEB=""
 SERVICE=1
 VERSION="latest"
+JOIN=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --web) WEB="${2:?--web needs an address}"; shift 2 ;;
     --no-service) SERVICE=0; shift ;;
     --version) VERSION="${2:?--version needs a tag}"; shift 2 ;;
+    --join) JOIN=1; shift ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -72,5 +75,9 @@ if [ "$SERVICE" = 1 ]; then
   else
     "$dir/cronhop" install
   fi
+fi
+if [ "$JOIN" = 1 ]; then
+  "$dir/cronhop" fleet join --yes
+  exit 0
 fi
 echo "Next: cronhop edit   (add jobs)   or   cronhop import ssh://user@host   (copy a server's crontab)"

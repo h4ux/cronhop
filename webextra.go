@@ -143,6 +143,12 @@ func extraRoutes(mux *http.ServeMux, path string, api apiFunc, readJSON func(*ht
 		forgetPeers()
 		return map[string]bool{"ok": err == nil}, err
 	}))
+	mux.Handle("GET /api/fleet/candidates", api(func(r *http.Request) (any, error) {
+		if readGlobals(path).fleetRole() != "controller" {
+			return nil, errNotController()
+		}
+		return fleetCandidates(r.Context())
+	}))
 	mux.Handle("POST /api/fleet/machines", api(func(r *http.Request) (any, error) {
 		var in struct{ Address, Name string }
 		if err := readJSON(r, &in); err != nil {

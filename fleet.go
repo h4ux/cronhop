@@ -34,7 +34,7 @@ import (
 // (Tailscale's encrypted data plane without an account or control server): the member serves a private address,
 // you paste it into the controller once, and from then on only that controller is let in.
 
-const fleetPort = "8786" // members on Tailscale serve the API here, on their Tailscale addresses only
+var fleetPort = "8786" // members on Tailscale serve the API here, on their Tailscale addresses only (a var for tests)
 
 type fleetInfo struct {
 	Role    string    `json:"role"`              // "", controller, member
@@ -90,6 +90,11 @@ func shortHostname() string {
 // --- Tailscale, when the machine runs it ---
 
 var tsLocal local.Client
+
+// whoIs asks Tailscale who is at a tailnet address (a var for tests).
+var whoIs = func(ctx context.Context, addr string) (*apitype.WhoIsResponse, error) {
+	return tsLocal.WhoIs(ctx, addr)
+}
 
 // tailscaleStatus is the machine's Tailscale state, or nil when Tailscale isn't installed, running and signed in.
 var tailscaleStatus = func(ctx context.Context, peers bool) *ipnstate.Status {
@@ -185,10 +190,24 @@ func fleetStep(ctx context.Context, role string, handler http.Handler, token str
 	}
 	switch role {
 	case "controller":
-		fleetStop()
 		i.State = "ready"
-		if st != nil {
-			i.Via = "tailscale"
+		if st == nil {
+			fleetStop()
+			break
+		}
+		i.Via = "tailscale"
+		// Answer "who are you" on Tailscale, so `cronhop fleet join` on a new machine can find this controller.
+		ips := fmt.Sprint(st.Self.TailscaleIPs)
+		fl.Lock()
+		same := fl.via == "controller" && fl.ips == ips
+		fl.Unlock()
+		if !same {
+			fleetStop()
+			if stop, err := serveControllerHello(st); err == nil {
+				fl.Lock()
+				fl.via, fl.ips, fl.stop = "controller", ips, stop
+				fl.Unlock()
+			}
 		}
 	case "member":
 		if st != nil {
@@ -263,6 +282,32 @@ func fleetStop() {
 		fl.stop()
 	}
 	fl.via, fl.key, fl.ips, fl.stop = "", key.NodePrivate{}, "", nil
+}
+
+// serveControllerHello serves only GET /api/fleet/hello (name, role, version) on the Tailscale addresses: nothing
+// that needs a token, and only devices on your tailnet can reach it.
+func serveControllerHello(st *ipnstate.Status) (func(), error) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/fleet/hello", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(fleetHello())
+	})
+	hs := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	n := 0
+	var errs []error
+	for _, ip := range st.Self.TailscaleIPs {
+		ln, err := net.Listen("tcp", net.JoinHostPort(ip.String(), fleetPort))
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		n++
+		go hs.Serve(ln)
+	}
+	if n == 0 {
+		return nil, errors.Join(errs...)
+	}
+	return func() { hs.Close() }, nil
 }
 
 func serveTailscaleMember(st *ipnstate.Status, handler http.Handler, token string) (func(), error) {
@@ -532,9 +577,62 @@ type helloInfo struct {
 	Name    string `json:"name"`
 	OS      string `json:"os"`
 	Version string `json:"version"`
+	Role    string `json:"role,omitempty"`
 }
 
-func fleetHello() helloInfo { return helloInfo{shortHostname(), runtime.GOOS, version} }
+func fleetHello() helloInfo {
+	return helloInfo{shortHostname(), runtime.GOOS, version, readGlobals(configPath()).fleetRole()}
+}
+
+// foundController is a controller on the tailnet, as seen from this machine.
+type foundController struct {
+	Name    string // its Tailscale name
+	Allow   string // what to put in tailnet_allow to let it in
+	Allowed bool   // it can already manage this machine
+}
+
+// findControllers asks the online devices on this tailnet whether they're a cronhop controller.
+func findControllers(ctx context.Context, allow []string) ([]foundController, error) {
+	st := tailscaleStatus(ctx, true)
+	if st == nil {
+		return nil, errors.New("Tailscale isn't running here")
+	}
+	self := st.User[st.Self.UserID].LoginName
+	selfTagged := st.Self.Tags != nil && st.Self.Tags.Len() > 0
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	hc := &http.Client{Timeout: 3 * time.Second}
+	var (
+		mu  sync.Mutex
+		wg  sync.WaitGroup
+		out []foundController
+	)
+	for _, p := range st.Peer {
+		if !p.Online || len(p.TailscaleIPs) == 0 {
+			continue
+		}
+		ip := p.TailscaleIPs[0].String()
+		name := strings.Split(strings.TrimSuffix(p.DNSName, "."), ".")[0]
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var h helloInfo
+			if fleetCall(ctx, hc, "GET", "http://"+net.JoinHostPort(ip, fleetPort)+"/api/fleet/hello", &h) != nil || h.Role != "controller" {
+				return
+			}
+			who, err := whoIs(ctx, ip)
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			out = append(out, foundController{name, allowName(who), tailnetAllowed(who, self, allow, selfTagged)})
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	sort.Slice(out, func(i, k int) bool { return out[i].Name < out[k].Name })
+	return out, nil
+}
 
 func fleetCall(ctx context.Context, hc *http.Client, method, u string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, u, nil)
@@ -791,4 +889,52 @@ func proxyPeer(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(resp.StatusCode)
 	io.Copy(w, io.LimitReader(resp.Body, 8<<20))
+}
+
+// fleetCandidate is a device on the tailnet that could join the fleet but hasn't.
+type fleetCandidate struct {
+	Name    string `json:"name"`
+	OS      string `json:"os"`
+	Online  bool   `json:"online"`
+	Command string `json:"command"` // what to run on it to join
+}
+
+// joinCommand is the one command that installs cronhop on a machine and joins this fleet.
+func joinCommand(goos string) string {
+	if goos == "macOS" || goos == "darwin" {
+		return "brew install h4ux/cronhop/cronhop && brew services start cronhop && cronhop fleet join --yes"
+	}
+	return "curl -fsSL https://raw.githubusercontent.com/h4ux/cronhop/main/install.sh | sh -s -- --join"
+}
+
+// fleetCandidates lists the Linux and Mac devices on the tailnet that aren't in the fleet (phones, TVs and the like
+// can't run cronhop). Machines that run cronhop but turn this controller away are in fleetPeers, with the reason.
+func fleetCandidates(ctx context.Context) ([]fleetCandidate, error) {
+	st := tailscaleStatus(ctx, true)
+	if st == nil {
+		return nil, errors.New("Tailscale isn't running here, so there's nothing to scan; add machines by their tailcat address")
+	}
+	peers, err := fleetPeers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	in := map[string]bool{}
+	for _, p := range peers {
+		in[p.Name] = true
+	}
+	out := []fleetCandidate{}
+	for _, p := range st.Peer {
+		name := strings.Split(strings.TrimSuffix(p.DNSName, "."), ".")[0]
+		if in[name] || name == "" || (p.OS != "linux" && p.OS != "macOS") {
+			continue
+		}
+		out = append(out, fleetCandidate{name, p.OS, p.Online, joinCommand(p.OS)})
+	}
+	sort.Slice(out, func(i, k int) bool {
+		if out[i].Online != out[k].Online {
+			return out[i].Online
+		}
+		return out[i].Name < out[k].Name
+	})
+	return out, nil
 }

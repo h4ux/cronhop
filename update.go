@@ -24,8 +24,8 @@ type updateInfo struct {
 	Available bool      `json:"available"`
 	CheckedAt time.Time `json:"checked_at,omitzero"`
 	Error     string    `json:"error,omitempty"`
-	How       string    `json:"how"`                // the command that updates this install
-	Notified  string    `json:"notified,omitempty"` // version we already sent a desktop notification for
+	How       string    `json:"how"`                 // the command that updates this install
+	Notified  string    `json:"notified,omitempty"`  // version we already sent a desktop notification for
 	AutoTried time.Time `json:"auto_tried,omitzero"` // last automatic install attempt that failed
 }
 
