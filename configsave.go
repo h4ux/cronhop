@@ -107,9 +107,9 @@ type globals struct {
 	HistoryMB    *int   `toml:"history_mb,omitempty"`    // cap history at this size; nil = default, 0 = no cap
 
 	StatusPage   bool     `toml:"status_page,omitempty"`   // serve /status and /badge/<job>.svg without a token
-	Tailnet      bool     `toml:"tailnet,omitempty"`       // join your Tailscale network, to manage this machine from others
-	TailnetName  string   `toml:"tailnet_name,omitempty"`  // device name; default cronhop-<hostname>
-	TailnetAllow []string `toml:"tailnet_allow,omitempty"` // other logins or tag:name allowed in, besides the owner
+	Fleet        string   `toml:"fleet,omitempty"`         // "controller" manages the fleet; "member" is managed by it
+	Tailnet      bool     `toml:"tailnet,omitempty"`       // v0.8 for fleet = "member"
+	TailnetAllow []string `toml:"tailnet_allow,omitempty"` // on Tailscale: other logins or tag:name let in, besides the owner
 }
 
 func readGlobals(path string) globals {

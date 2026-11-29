@@ -176,8 +176,8 @@ func serve(ctx context.Context, path, webAddr string, mustSchedule bool) error {
 	if err := lockScheduler(); err == nil {
 		n++
 		go func() { errc <- schedule(ctx, path) }()
-		go updateLoop(ctx, path)  // only the scheduling process checks, so there's one notification per machine
-		go tailnetLoop(ctx, path) // and only it joins the tailnet: one device per machine
+		go updateLoop(ctx, path) // only the scheduling process checks, so there's one notification per machine
+		go fleetLoop(ctx, path)  // and only it serves this machine to the fleet
 	} else if mustSchedule {
 		return err
 	} else {

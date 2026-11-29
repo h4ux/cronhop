@@ -157,7 +157,7 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
     <span class="sp"></span><button type="button" id="updClose" aria-label="Dismiss until the next version">×</button>
   </div>
   <div id="listView" class="stack" style="gap:24px">
-    <section class="card" id="fleetCard" hidden><h2><span>Machines</span><span class="hint">On your tailnet. Pick one to see and manage its jobs.</span></h2><div id="fleet" class="fleet"></div></section>
+    <section class="card" id="fleetCard" hidden><h2><span>Machines</span><span class="hint">Your fleet. Pick one to see and manage its jobs.</span></h2><div id="fleet" class="fleet"></div></section>
     <section class="card"><h2><span>Jobs</span><span id="jsum" class="sums"></span></h2><div id="jobs" class="rows"></div></section>
     <section class="card" id="sysCard" hidden><h2><span>System cron <span class="sb s-system">managed by the system</span></span><span class="hint">Run by this machine's own cron, not cronhop</span></h2><div id="sys" class="rows"></div></section>
     <section class="card"><h2><span>Recent runs</span><span class="hint">Click a run to see what happened</span></h2><div id="hist" class="rows"></div></section>
@@ -329,18 +329,20 @@ button.add{justify-self:start;font-size:12px;padding:4px 10px;border-style:dashe
       <div class="hdr"><input id="secName" placeholder="NAME" aria-label="Secret name" autocomplete="off"><input id="secVal" type="password" placeholder="Value" aria-label="Secret value" autocomplete="new-password"><button type="button" id="secAdd">Save</button></div>
       <div><button type="button" id="secLift">Move tokens from jobs into secrets</button> <span id="secOut" class="hint" aria-live="polite"></span></div>
     </fieldset>
-    <fieldset class="sec" id="tnBox"><legend>Tailnet: all your machines in one dashboard</legend>
-      <p class="hint" style="margin:0">Each machine's cronhop joins your <a href="https://tailscale.com" target="_blank" rel="noopener">Tailscale</a> network as its own device. Then this dashboard shows and manages the jobs of every machine, with no ports opened. Only you (the tailnet account that signs it in) can connect, plus anyone you list below.</p>
-      <label class="chk"><input type="checkbox" name="tnOn"> Join my tailnet</label>
-      <div class="row"><label class="f">Device name <input name="tnName" autocomplete="off"><small>Other machines see it under this name.</small></label>
-        <label class="f">Auth key (optional) <input name="tnKey" type="password" placeholder="tskey-auth-…" autocomplete="off"><small>For servers without a browser. Saved as a secret.</small></label></div>
-      <label class="f">Also allow <input name="tnAllow" placeholder="friend@example.com, tag:servers" autocomplete="off"><small>Other Tailscale logins or tags (comma-separated). Needed when the machine was added with a tagged key.</small></label>
+    <fieldset class="sec" id="tnBox"><legend>Fleet: all your machines in one dashboard</legend>
+      <p class="hint" style="margin:0">Pick one cronhop as the <strong>controller</strong>: its dashboard shows and manages the jobs of every machine that <strong>joins</strong>, with no ports opened. A machine running <a href="https://tailscale.com" target="_blank" rel="noopener">Tailscale</a> is reached over your tailnet and shows up by itself. Any other machine is reached over <a href="https://github.com/tailscale/tailcat" target="_blank" rel="noopener">tailcat</a> (Tailscale's encrypted tunnels, no account needed): it gets a private address that you add here once, and from then on only this controller gets in.</p>
+      <div class="row"><label class="f">This machine <select name="flRole"><option value="">not in a fleet</option><option value="controller">controller: manages the others</option><option value="member">member: managed by the controller</option></select></label>
+        <label class="f">Also allow (Tailscale) <input name="tnAllow" placeholder="friend@example.com, tag:servers" autocomplete="off"><small>Other Tailscale logins or tags, besides you (comma-separated).</small></label></div>
       <p class="hint" id="tnState" style="margin:0" aria-live="polite"></p>
-      <div><button type="button" id="tnSave">Apply</button> <button type="button" id="tnOut" class="danger" hidden>Sign out and leave the tailnet</button></div>
+      <div id="flAdd" hidden>
+        <div id="flList" class="rows"></div>
+        <div class="hdr"><input id="flAddr" placeholder="tc… address from cronhop fleet join" aria-label="Machine's tailcat address" autocomplete="off"><input id="flName" placeholder="name (optional)" aria-label="Machine name" autocomplete="off" style="max-width:160px"><button type="button" id="flAddBtn">Add machine</button></div>
+      </div>
+      <div><button type="button" id="tnSave">Apply</button> <button type="button" id="flReset" class="danger" hidden>New address (unpair)</button></div>
     </fieldset>
     <fieldset class="sec"><legend>Status page and badges</legend>
       <label class="chk"><input type="checkbox" name="status_page"> Serve a read-only status page</label>
-      <small class="hint">Shows only job names and whether they're ok: no commands, targets or output. Open to anyone who can reach this address (on a tailnet: your devices).</small>
+      <small class="hint">Shows only job names and whether they're ok: no commands, targets or output. Open to anyone who can reach this address.</small>
       <p class="hint" id="spLinks" style="margin:0"></p>
     </fieldset>
     <fieldset class="sec"><legend>Export</legend>
@@ -367,9 +369,9 @@ const startView = hp.get('view');
 if (location.hash) history.replaceState(null, '', location.pathname); // keep the token out of the address bar
 let timer, editing = null;
 
-// machine: '' is this machine; otherwise another cronhop on the tailnet, reached through this one.
+// machine: '' is this machine; otherwise another machine in the fleet, reached through this one (the controller).
 let machine = '';
-const LOCAL_ONLY = ['/api/peers', '/api/tailnet', '/api/update'];
+const LOCAL_ONLY = ['/api/peers', '/api/fleet', '/api/update'];
 async function api(path, method = 'GET', body, on = machine) {
   if (on && !LOCAL_ONLY.some(p => path.startsWith(p))) path = '/api/peers/' + encodeURIComponent(on) + path.slice(4);
   const opts = {method, headers: {Authorization: 'Bearer ' + token}};
@@ -984,7 +986,7 @@ async function openSettings() {
   fs.reset(); $('sErr').textContent = ''; $('sTestOut').textContent = '';
   $('uOut').textContent = ''; $('secOut').textContent = ''; $('exOut').textContent = '';
   $('sTitle').textContent = machine ? 'Settings: ' + machine : 'Settings';
-  $('tnBox').hidden = !!machine; // a machine's tailnet is managed on the machine itself
+  $('tnBox').hidden = !!machine; // a machine's fleet settings are managed on the machine itself
   if (!machine) loadTailnet();
   loadSecrets();
   try {
@@ -1025,7 +1027,7 @@ fs.onsubmit = async e => {
 
 function showStatusLinks() {
   const box = $('spLinks');
-  if (!FS.status_page.checked || machine) { box.replaceChildren(machine && FS.status_page.checked ? 'Open it at http://' + machine + '/status from any of your tailnet devices.' : ''); return; }
+  if (!FS.status_page.checked || machine) { box.replaceChildren(machine && FS.status_page.checked ? 'It\'s served on ' + machine + ' itself, at /status.' : ''); return; }
   const u = location.origin + '/status';
   box.replaceChildren('Page: ', el('a', {href: u, target: '_blank', rel: 'noopener', textContent: u}), el('br'), 'Badge for a job: ', el('code', {textContent: location.origin + '/badge/JOB.svg'}), ' (saved settings apply).');
 }
@@ -1067,37 +1069,51 @@ $('bExport').onclick = async () => {
   } catch (e) { showErr(e, 'sErr'); }
 };
 
-// tailnet (this machine only)
+// fleet (this machine only)
 let tnTimer;
 async function loadTailnet(keepInputs) {
   let r;
-  try { r = await api('/api/tailnet', 'GET', undefined, ''); } catch (e) { $('tnState').textContent = e.message; return; }
+  try { r = await api('/api/fleet', 'GET', undefined, ''); } catch (e) { $('tnState').textContent = e.message; return; }
   const i = r.info;
-  if (!keepInputs) { FS.tnOn.checked = i.enabled; FS.tnName.value = r.name || r.default_name; FS.tnAllow.value = (r.allow || []).join(', '); FS.tnKey.value = ''; FS.tnKey.placeholder = r.has_key ? 'saved (enter a new one to replace it)' : 'tskey-auth-…'; }
-  const st = $('tnState');
-  const stale = i.enabled && (!i.updated || Date.now() - new Date(i.updated) > 120000);
-  if (!i.enabled) st.replaceChildren('Off.');
-  else if (stale || i.state === 'off' || !i.state) st.replaceChildren('Waiting for the cronhop service to join… (it runs in the process that schedules jobs)');
-  else if (i.state === 'starting') st.replaceChildren('Joining…');
-  else if (i.state === 'needs-login') st.replaceChildren('Sign in to add this machine to your tailnet: ',
-    /^https:\/\//.test(i.auth_url || '') ? el('a', {href: i.auth_url, target: '_blank', rel: 'noopener', textContent: 'Sign in with Tailscale'}) : 'waiting for the sign-in link…');
-  else if (i.state === 'running') st.replaceChildren(el('span', {className: 'sb s-ok', textContent: 'Connected'}), ' as ' + i.name + ' (' + (i.dns || i.ip) + '). ' + peers.length + ' other machine' + (peers.length === 1 ? '' : 's') + ' found.');
-  else st.replaceChildren(el('span', {className: 'sb s-failed', textContent: 'Problem'}), ' ' + (i.error || i.state));
-  $('tnOut').hidden = !(i.enabled && (i.state === 'running' || i.state === 'needs-login'));
+  if (!keepInputs) { FS.flRole.value = i.role || ''; FS.tnAllow.value = (r.allow || []).join(', '); }
+  const st = $('tnState'), ok = t => el('span', {className: 'sb s-ok', textContent: t});
+  const stale = i.role === 'member' && (!i.updated || Date.now() - new Date(i.updated) > 120000);
+  if (!i.role) st.replaceChildren('Not in a fleet.');
+  else if (i.role === 'controller') { const n = Math.max(peers.length, (r.tailcat_machines || []).length); st.replaceChildren(ok('Controller'), ' ' + n + ' machine' + (n === 1 ? '' : 's') + ' in the fleet' +
+    (i.name ? '. Machines on your tailnet show up by themselves.' : '. Tailscale isn\'t running here, so add machines by their tailcat address.')); }
+  else if (stale || i.state === 'starting' || i.state === 'off') st.replaceChildren('Joining… (the process that schedules jobs sets it up)');
+  else if (i.state === 'error') st.replaceChildren(el('span', {className: 'sb s-failed', textContent: 'Problem'}), ' ' + (i.error || ''));
+  else if (i.via === 'tailscale') st.replaceChildren(ok('Joined'), ' on Tailscale as ' + i.name + '. The controller, on the same tailnet, shows it by itself.');
+  else if (i.paired) st.replaceChildren(ok('Paired'), ' with a controller, over tailcat.');
+  else { const a = el('code', {textContent: i.address, style: 'word-break:break-all'});
+    st.replaceChildren(ok('Ready'), ' Add this machine on your controller (Settings → Fleet → Add machine) with this address. Keep it private until then: ', a, ' ',
+      el('button', {type: 'button', textContent: 'Copy', onclick: () => navigator.clipboard.writeText(i.address)})); }
+  $('flReset').hidden = !(i.role === 'member' && i.via === 'tailcat');
+  $('flAdd').hidden = i.role !== 'controller';
+  $('flList').replaceChildren(...(r.tailcat_machines || []).map(n => el('div', {style: 'display:flex;gap:8px;align-items:center'}, el('span', {textContent: n + ' (tailcat)'}), el('span', {className: 'sp'}),
+    el('button', {type: 'button', className: 'danger', textContent: 'Remove', style: 'width:auto', onclick: async () => {
+      if (!confirm('Remove ' + n + ' from the fleet? To add it again, run cronhop fleet reset on it for a new address.')) return;
+      try { await api('/api/fleet/machines/' + encodeURIComponent(n), 'DELETE', undefined, ''); loadTailnet(true); loadFleet(); } catch (e) { showErr(e, 'sErr'); } }}))));
   clearTimeout(tnTimer);
-  if ($('dSettings').open && i.enabled && i.state !== 'running') tnTimer = setTimeout(() => loadTailnet(true), 2500);
+  if ($('dSettings').open && i.role === 'member' && i.state !== 'ready') tnTimer = setTimeout(() => loadTailnet(true), 2500);
 }
 $('dSettings').addEventListener('close', () => clearTimeout(tnTimer));
 $('tnSave').onclick = async () => {
   try {
-    await api('/api/tailnet', 'PUT', {enabled: FS.tnOn.checked, name: FS.tnName.value.trim(), auth_key: FS.tnKey.value.trim(),
-      allow: FS.tnAllow.value.split(',').map(x => x.trim()).filter(Boolean)}, '');
-    $('tnState').textContent = 'Applying…'; setTimeout(() => { loadTailnet(); loadFleet(); }, 1500);
+    await api('/api/fleet', 'PUT', {role: FS.flRole.value, allow: FS.tnAllow.value.split(',').map(x => x.trim()).filter(Boolean)}, '');
+    $('tnState').textContent = 'Applying…'; setTimeout(() => { loadFleet(); loadTailnet(); }, 1500);
   } catch (e) { showErr(e, 'sErr'); }
 };
-$('tnOut').onclick = async () => {
-  if (!confirm('Sign this machine out of the tailnet? Other machines stop seeing it. You can join again later.')) return;
-  try { await api('/api/tailnet/logout', 'POST', undefined, ''); loadTailnet(); loadFleet(); } catch (e) { showErr(e, 'sErr'); }
+$('flAddBtn').onclick = async () => {
+  const b = $('flAddBtn'); b.disabled = true; $('tnState').textContent = 'Pairing… (up to 45 seconds)';
+  try {
+    const r = await api('/api/fleet/machines', 'POST', {address: $('flAddr').value.trim(), name: $('flName').value.trim()}, '');
+    $('flAddr').value = $('flName').value = ''; notice('Added ' + r.name + '. Pick it at the top.'); await loadFleet(); loadTailnet(true);
+  } catch (e) { $('tnState').textContent = ''; showErr(e, 'sErr'); } finally { b.disabled = false; }
+};
+$('flReset').onclick = async () => {
+  if (!confirm('Make a new address? The controller loses access until you add this machine again with the new one.')) return;
+  try { await api('/api/fleet/reset', 'POST', undefined, ''); $('tnState').textContent = 'Making a new address…'; setTimeout(() => loadTailnet(true), 6000); } catch (e) { showErr(e, 'sErr'); }
 };
 
 // --- updates ---
@@ -1138,8 +1154,8 @@ $('go').onclick = () => { token = $('tok').value.trim(); localStorage.setItem('c
 $('tok').onkeydown = e => { if (e.key === 'Enter') $('go').click(); };
 $('back').onclick = closeDetail;
 $('dmore').onclick = loadMore;
-// Opened over the tailnet (http://cronhop-host/): Tailscale identity signs you in, no token needed.
-const viaTailnet = !/^(localhost|127\.|\[::1\])/.test(location.hostname) && /^cronhop-|^100\.|\.ts\.net$/.test(location.hostname);
+// Opened from one of your Tailscale devices (http://machine:8786/): Tailscale identity signs you in, no token needed.
+const viaTailnet = location.port === '8786';
 if (token || viaTailnet) { if (token) localStorage.setItem('cronhop-token', token); start(); } else showLogin();
 </script>
 </body>

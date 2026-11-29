@@ -7,6 +7,7 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,7 +16,7 @@ import (
 
 type apiFunc = func(h func(r *http.Request) (any, error)) http.HandlerFunc
 
-// extraRoutes adds secrets, export, system cron, status page and tailnet routes to the dashboard's API.
+// extraRoutes adds secrets, export, system cron, status page and fleet routes to the dashboard's API.
 func extraRoutes(mux *http.ServeMux, path string, api apiFunc, readJSON func(*http.Request, any) error, authOK func(*http.Request) bool) {
 	mux.Handle("GET /api/secrets", api(func(r *http.Request) (any, error) {
 		jobs, _ := loadConfig(path)
@@ -83,35 +84,43 @@ func extraRoutes(mux *http.ServeMux, path string, api apiFunc, readJSON func(*ht
 		return map[string]string{"name": j.Name}, err
 	}))
 
-	mux.Handle("GET /api/tailnet", api(func(r *http.Request) (any, error) {
+	mux.Handle("GET /api/fleet/hello", api(func(r *http.Request) (any, error) { return fleetHello(), nil }))
+	mux.Handle("GET /api/fleet", api(func(r *http.Request) (any, error) {
 		g := readGlobals(path)
-		tn.Lock()
-		here, info := tn.srv != nil, tn.info
-		tn.Unlock()
-		if !here {
-			info = readTailnetInfo()
+		fl.Lock()
+		info := fl.info
+		fl.Unlock()
+		if info.Updated.IsZero() { // the fleet is served by the scheduling process; this may be a UI-only one
+			info = readFleetInfo()
 		}
-		info.Enabled = g.Tailnet
-		if info.Name == "" {
-			info.Name = tailnetNodeName(g)
+		if info.Role != g.fleetRole() {
+			info = fleetInfo{Role: g.fleetRole(), State: "starting"}
 		}
-		_, keyErr := getSecret("TS_AUTHKEY")
-		return map[string]any{"info": info, "name": g.TailnetName, "default_name": tailnetNodeName(globals{}),
-			"allow": g.TailnetAllow, "has_key": keyErr == nil}, nil
+		if st := tailscaleStatus(r.Context(), false); st != nil && info.Name == "" && info.Via != "tailcat" {
+			info.Name = strings.TrimSuffix(st.Self.DNSName, ".")
+		}
+		var machines []string
+		if g.fleetRole() == "controller" {
+			cs, err := loadController()
+			if err != nil {
+				return nil, err
+			}
+			for _, m := range cs.Machines {
+				machines = append(machines, m.Name)
+			}
+		}
+		return map[string]any{"info": info, "allow": g.TailnetAllow, "tailcat_machines": machines}, nil
 	}))
-	mux.Handle("PUT /api/tailnet", api(func(r *http.Request) (any, error) {
+	mux.Handle("PUT /api/fleet", api(func(r *http.Request) (any, error) {
 		var in struct {
-			Enabled bool
-			Name    string
-			Allow   []string
-			AuthKey string `json:"auth_key"`
+			Role  string
+			Allow []string
 		}
 		if err := readJSON(r, &in); err != nil {
 			return nil, err
 		}
-		in.Name = strings.ToLower(strings.TrimSpace(in.Name))
-		if in.Name != "" && !hostLabelRe.MatchString(in.Name) {
-			return nil, errors.New("the device name uses letters, digits and -")
+		if in.Role != "" && in.Role != "controller" && in.Role != "member" {
+			return nil, errors.New("pick controller, member or off")
 		}
 		var allow []string
 		for _, a := range in.Allow {
@@ -119,35 +128,34 @@ func extraRoutes(mux *http.ServeMux, path string, api apiFunc, readJSON func(*ht
 				allow = append(allow, a)
 			}
 		}
-		if k := strings.TrimSpace(in.AuthKey); k != "" {
-			if !strings.HasPrefix(k, "tskey-") {
-				return nil, errors.New("a Tailscale auth key starts with tskey-")
-			}
-			if err := setSecret("TS_AUTHKEY", k); err != nil {
-				return nil, err
-			}
-		}
 		err := updateConfig(path, func(g *globals, jobs []*Job) ([]*Job, error) {
-			g.Tailnet, g.TailnetName, g.TailnetAllow = in.Enabled, in.Name, allow
-			if in.Name == tailnetNodeName(globals{}) {
-				g.TailnetName = ""
-			}
+			g.Fleet, g.Tailnet, g.TailnetAllow = in.Role, false, allow
 			return jobs, nil
 		})
+		forgetPeers()
 		return map[string]bool{"ok": err == nil}, err
 	}))
-	mux.Handle("POST /api/tailnet/logout", api(func(r *http.Request) (any, error) {
-		err := updateConfig(path, func(g *globals, jobs []*Job) ([]*Job, error) {
-			g.Tailnet = false
-			return jobs, nil
-		})
-		if err != nil {
+	mux.Handle("POST /api/fleet/machines", api(func(r *http.Request) (any, error) {
+		var in struct{ Address, Name string }
+		if err := readJSON(r, &in); err != nil {
 			return nil, err
 		}
-		stopTailnet(true)
+		if readGlobals(path).fleetRole() != "controller" {
+			return nil, errNotController()
+		}
+		name, err := addMachine(r.Context(), in.Address, in.Name)
+		return map[string]string{"name": name}, err
+	}))
+	mux.Handle("DELETE /api/fleet/machines/{name}", api(func(r *http.Request) (any, error) {
+		return map[string]bool{"ok": true}, removeMachine(r.PathValue("name"))
+	}))
+	mux.Handle("POST /api/fleet/reset", api(func(r *http.Request) (any, error) {
+		if err := resetMember(); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
 		return map[string]bool{"ok": true}, nil
 	}))
-	mux.Handle("GET /api/peers", api(func(r *http.Request) (any, error) { return tailnetPeers(r.Context()) }))
+	mux.Handle("GET /api/peers", api(func(r *http.Request) (any, error) { return fleetPeers(r.Context()) }))
 	mux.HandleFunc("/api/peers/{peer}/{rest...}", func(w http.ResponseWriter, r *http.Request) {
 		if !authOK(r) {
 			http.Error(w, `{"error":"bad or missing token"}`, http.StatusUnauthorized)

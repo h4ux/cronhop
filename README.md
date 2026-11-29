@@ -12,7 +12,7 @@ Fast, light cron for your machine **and** your servers. One small Go binary, for
 - **Secrets** in the macOS Keychain (or a private file), used as `{{secret.NAME}}`, never shown in the config or logs.
 - **Success checks** on a job's result (e.g. JSON `ok` equals `true`), **retries** with backoff, and **chains** (run B after A succeeds).
 - Shows the machine's **own cron jobs** (crontab, `/etc/cron.d`, `cron.daily`...), marked as managed by the system, and moves them over in one click.
-- **All your machines in one dashboard** over your [Tailscale](https://tailscale.com) network, with no ports opened.
+- **All your machines in one dashboard**: one cronhop is the controller; the others are reached over [Tailscale](https://tailscale.com) when they run it, or over the built-in [tailcat](https://github.com/tailscale/tailcat) when they don't. No ports opened, no account needed.
 - Three ways to use it: a **menu bar app** (macOS, Linux desktops), a **web UI**, and a **CLI**.
 
 ## Install
@@ -234,15 +234,35 @@ A failed success check fails the run (and alerts, and counts against uptime) lik
 
 The dashboard lists the jobs the machine's own cron runs (your crontab, `/etc/crontab`, `/etc/cron.d/*`, and on Linux `/etc/cron.hourly|daily|weekly|monthly`), marked **managed by the system**, with their next run. **Move to cronhop** takes a job from your crontab: it becomes a cronhop job and its crontab line is commented out. Other entries can be copied (paused, since the system still runs the original). From a terminal: `cronhop system`.
 
-### All your machines: the tailnet
+### All your machines: the fleet
 
-Run cronhop on your Mac and your servers, turn on **Settings → Tailnet** (or `cronhop tailnet up`) on each, and the dashboard on any of them shows every machine: pick one at the top to see and manage its jobs, history, secrets and settings.
+Pick one cronhop, say the one on your Mac, as the **controller**. Every other machine **joins**, and the controller's dashboard shows them all: pick one at the top to see and manage its jobs, history, secrets and settings. No ports are opened anywhere.
 
-- Each cronhop joins your [Tailscale](https://tailscale.com) network as its own device (`cronhop-<hostname>`), using Tailscale's Go library inside cronhop. The machine doesn't need the Tailscale app, and no ports are opened.
-- Sign in with the link the dashboard (or `cronhop tailnet up`) shows. On a server without a browser: `cronhop tailnet up --authkey` and paste an [auth key](https://login.tailscale.com/admin/settings/keys).
-- Only the account that signed a machine in can manage it. To let in other people or tagged devices, list them: `tailnet_allow = ["friend@example.com", "tag:ops"]`.
-- From any of your tailnet devices you can also open a machine's dashboard directly at `http://cronhop-<hostname>/`.
-- It runs in the process that schedules jobs (the menu bar app or the service). `cronhop tailnet status` shows where it stands; `cronhop tailnet down` turns it off.
+On the controller:
+
+```sh
+cronhop fleet controller
+```
+
+On each server:
+
+```sh
+cronhop fleet join
+```
+
+How a machine is reached depends on whether it runs [Tailscale](https://tailscale.com):
+
+- **With Tailscale running**, cronhop uses it: no setup. The controller finds the cronhops on your tailnet by itself. Only your own devices get in (Tailscale identity), plus logins and tags you list in `tailnet_allow = ["friend@example.com", "tag:ops"]`. From any of your devices you can also open a machine's dashboard at `http://<machine>:8786/`.
+- **Without Tailscale**, cronhop uses [tailcat](https://github.com/tailscale/tailcat), built in: the same encrypted WireGuard tunnels, with no account and nothing to install. `cronhop fleet join` prints a private address. Add it on the controller, once:
+
+  ```sh
+  cronhop fleet add <address> [name]
+  ```
+
+  Or paste it in Settings → Fleet → Add machine. The first controller to add the machine is the only one let in from then on. Keep the address private until it's added. To pair again (a new controller, or a leaked address), run `cronhop fleet reset` on the machine for a new one.
+- A server on Tailscale whose controller isn't: start cronhop there with `CRONHOP_FLEET_VIA=tailcat` to use tailcat anyway.
+
+`cronhop fleet` shows where a machine stands; `cronhop fleet leave` takes it out. The fleet runs in the process that schedules jobs (the menu bar app or the service). tailcat connects through Tailscale's free relays (`tailcat.dev`) to set up the tunnel, then goes direct when the network allows; your jobs and data are encrypted end to end either way.
 
 ### Status page and badges
 

@@ -57,8 +57,9 @@ func loadConfig(path string) ([]*Job, error) {
 		HistoryDays  *int     `toml:"history_days"`
 		HistoryMB    *int     `toml:"history_mb"`
 		StatusPage   bool     `toml:"status_page"`
-		Tailnet      bool     `toml:"tailnet"`
-		TailnetName  string   `toml:"tailnet_name"`
+		Fleet        string   `toml:"fleet"`
+		Tailnet      bool     `toml:"tailnet"`      // v0.8: now fleet = "member"
+		TailnetName  string   `toml:"tailnet_name"` // v0.8, no longer used
 		TailnetAllow []string `toml:"tailnet_allow"`
 		Job          []*Job   `toml:"job"`
 	}
@@ -72,6 +73,9 @@ func loadConfig(path string) ([]*Job, error) {
 	seen := map[string]bool{}
 	if c.Notify != "" && !isHTTP(c.Notify) {
 		return nil, errors.New("notify must be an http(s) URL")
+	}
+	if c.Fleet != "" && c.Fleet != "controller" && c.Fleet != "member" {
+		return nil, errors.New(`fleet must be "controller" or "member"`)
 	}
 	for _, j := range c.Job {
 		j.notifyOwn = j.Notify

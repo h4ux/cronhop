@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -125,68 +124,78 @@ func systemCmd() error {
 	return w.Flush()
 }
 
-func tailnetCmd(ctx context.Context, path string, args []string) error {
+func fleetCmd(ctx context.Context, path string, args []string) error {
 	sub := "status"
 	if len(args) > 0 {
 		sub, args = args[0], args[1:]
 	}
-	set := func(on bool) error {
+	setRole := func(role string) error {
 		return updateConfig(path, func(g *globals, jobs []*Job) ([]*Job, error) {
-			g.Tailnet = on
+			g.Fleet, g.Tailnet = role, false
 			return jobs, nil
 		})
 	}
+	role := readGlobals(path).fleetRole()
 	switch sub {
 	case "status":
-		i := readTailnetInfo()
-		g := readGlobals(path)
-		fmt.Printf("tailnet: %s\ndevice:  %s\n", map[bool]string{true: "on", false: "off"}[g.Tailnet], orDefault(i.Name, tailnetNodeName(g)))
-		if g.Tailnet {
-			fmt.Printf("state:   %s\n", orDefault(i.State, "not started (is the cronhop service running?)"))
+		i := readFleetInfo()
+		fmt.Printf("role:   %s\n", orDefault(role, "off (cronhop fleet join, or cronhop fleet controller)"))
+		if role == "member" {
+			switch {
+			case i.Role != "member":
+				fmt.Println("state:  not started (is the cronhop service running?)")
+			case i.Error != "":
+				fmt.Println("error: ", i.Error)
+			case i.Via == "tailscale":
+				fmt.Printf("via:    Tailscale, as %s. Your controller finds it on your tailnet.\n", i.Name)
+			case i.Via == "tailcat":
+				fmt.Printf("via:    tailcat (no Tailscale here)\npaired: %v\n", i.Paired)
+				if !i.Paired {
+					fmt.Printf("address (keep it private): %s\n", i.Address)
+				}
+			default:
+				fmt.Println("state: ", i.State)
+			}
 		}
-		if i.DNS != "" {
-			fmt.Printf("address: http://%s\n", i.DNS)
-		}
-		if i.AuthURL != "" {
-			fmt.Printf("sign in: %s\n", i.AuthURL)
-		}
-		if i.Error != "" {
-			fmt.Printf("error:   %s\n", i.Error)
-		}
-		return nil
-	case "up":
-		fs := flag.NewFlagSet("tailnet up", flag.ContinueOnError)
-		key := fs.Bool("authkey", false, "read a Tailscale auth key from stdin (for servers without a browser)")
-		if err := fs.Parse(args); err != nil {
-			return err
-		}
-		if *key {
-			v, err := readValue("Auth key: ")
+		if role == "controller" {
+			peers, err := fleetPeers(ctx)
 			if err != nil {
 				return err
 			}
-			if !strings.HasPrefix(v, "tskey-") {
-				return errors.New("a Tailscale auth key starts with tskey-")
+			if len(peers) == 0 {
+				fmt.Println("no machines yet. On each one run: cronhop fleet join")
 			}
-			if err := setSecret("TS_AUTHKEY", v); err != nil {
-				return err
+			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+			fmt.Fprintln(w, "MACHINE\tVIA\tSTATE")
+			for _, p := range peers {
+				fmt.Fprintf(w, "%s\t%s\t%s\n", p.Name, p.Via, map[bool]string{true: "online", false: "offline"}[p.Online])
 			}
+			w.Flush()
 		}
-		if err := set(true); err != nil {
+		return nil
+	case "controller":
+		if err := setRole("controller"); err != nil {
 			return err
 		}
-		fmt.Println("tailnet on; the cronhop service joins within a few seconds...")
-		shown := ""
-		for end := time.Now().Add(2 * time.Minute); time.Now().Before(end); {
-			i := readTailnetInfo()
-			switch {
-			case i.State == "running":
-				fmt.Printf("joined as %s (http://%s)\n", i.Name, i.DNS)
+		fmt.Println("this machine is now the fleet's controller. Its dashboard shows every machine that joins.\n" +
+			"Machines on your Tailscale network show up by themselves; for others: cronhop fleet add <address>")
+		return nil
+	case "join":
+		if err := setRole("member"); err != nil {
+			return err
+		}
+		fmt.Println("joining the fleet; the cronhop service sets it up within a few seconds...")
+		for end := time.Now().Add(time.Minute); time.Now().Before(end); {
+			i := readFleetInfo()
+			if i.Role == "member" && i.State == "ready" {
+				if i.Via == "tailscale" {
+					fmt.Printf("ready on Tailscale as %s. Your controller (on the same tailnet) shows it by itself.\n", i.Name)
+				} else {
+					fmt.Printf("ready. On your controller, add this machine with (keep the address private):\n  cronhop fleet add %s\nor paste it in the dashboard: Settings → Fleet → Add machine.\n", i.Address)
+				}
 				return nil
-			case i.AuthURL != "" && i.AuthURL != shown:
-				shown = i.AuthURL
-				fmt.Println("Sign in to add this machine to your tailnet:\n  " + i.AuthURL)
-			case i.State == "error":
+			}
+			if i.Role == "member" && i.State == "error" {
 				return errors.New(i.Error)
 			}
 			select {
@@ -195,14 +204,49 @@ func tailnetCmd(ctx context.Context, path string, args []string) error {
 			case <-time.After(time.Second):
 			}
 		}
-		fmt.Println("still not joined. Is the service running (cronhop install, or brew services start cronhop)? Check: cronhop tailnet status")
+		fmt.Println("not ready yet. Is the service running (cronhop install, or brew services start cronhop)? Check: cronhop fleet")
 		return nil
-	case "down":
-		if err := set(false); err != nil {
+	case "add":
+		if len(args) < 1 || len(args) > 2 {
+			return errors.New("usage: cronhop fleet add <address> [name]   (the address comes from `cronhop fleet join` on that machine)")
+		}
+		if role == "member" {
+			return errors.New("this machine is a member; only the controller adds machines")
+		}
+		if role == "" {
+			if err := setRole("controller"); err != nil {
+				return err
+			}
+			fmt.Println("this machine is now the fleet's controller")
+		}
+		name := ""
+		if len(args) == 2 {
+			name = args[1]
+		}
+		fmt.Println("pairing...")
+		name, err := addMachine(ctx, args[0], name)
+		if err != nil {
 			return err
 		}
-		fmt.Println("tailnet off. To remove this machine for good, delete it in the Tailscale admin console.")
+		fmt.Printf("added %s. Pick it at the top of the dashboard.\n", name)
+		return nil
+	case "rm", "remove":
+		if len(args) != 1 {
+			return errors.New("usage: cronhop fleet rm <name>")
+		}
+		return removeMachine(args[0])
+	case "leave":
+		if err := setRole(""); err != nil {
+			return err
+		}
+		fmt.Println("this machine left the fleet.")
+		return nil
+	case "reset":
+		if err := resetMember(); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		fmt.Println("new address made; the old one and its controller no longer get in. See it with: cronhop fleet")
 		return nil
 	}
-	return errors.New("usage: cronhop tailnet [status | up [--authkey] | down]")
+	return errors.New("usage: cronhop fleet [status | join | controller | add <address> [name] | rm <name> | leave | reset]")
 }

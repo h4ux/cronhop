@@ -47,7 +47,7 @@ Usage:
                                   secrets for {{secret.NAME}} in jobs (macOS Keychain, or a private file);
                                   lift moves tokens typed into job headers into secrets
   cronhop system                  list the machine's own cron jobs (crontab, /etc/cron.d...)
-  cronhop tailnet [status|up [--authkey]|down]
+  cronhop fleet                   this machine's place in the fleet; join, controller, add, rm, leave, reset
                                   join your Tailscale network to manage every machine's cronhop from one dashboard
   cronhop edit                    open the config in $EDITOR
   cronhop version
@@ -227,8 +227,8 @@ func dispatch(cmd string, args []string) error {
 		return secretCmd(path, args)
 	case "system":
 		return systemCmd()
-	case "tailnet":
-		return tailnetCmd(ctx, path, args)
+	case "fleet", "tailnet":
+		return fleetCmd(ctx, path, args)
 	case "version":
 		fmt.Println("cronhop", version)
 		return nil
